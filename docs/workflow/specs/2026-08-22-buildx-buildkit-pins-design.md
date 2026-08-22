@@ -19,10 +19,11 @@ the pair is release-aligned. Docker's registry manifest for the chosen BuildKit 
 contains Linux manifests for amd64, arm64, and ppc64le, covering the repository's declared
 target architectures.
 
-The repository-contract test will parse the Buildx step as text and require the exact
-action pin, `version`, and BuildKit tag-plus-digest. It will also preserve the existing
-QEMU assertion. Exact-value assertions make a version or digest change an explicit,
-reviewed repository-contract update.
+The repository-contract test will extract the bounded setup-buildx step and require its
+exact action pin, `version`, and BuildKit tag-plus-digest. This association prevents inert
+comments or unrelated YAML fields from satisfying the contract. The test will also preserve
+the existing QEMU assertion. Exact-value assertions make a version or digest change an
+explicit, reviewed repository-contract update.
 
 ## Alternatives
 
@@ -45,7 +46,8 @@ parsing. Compromise of the reviewed upstream release itself is outside this issu
 - The workflow selects the multi-architecture BuildKit v0.32.2 index by immutable digest
   through `driver-opts`, retaining the readable tag.
 - A focused repository-contract test fails if either pin is removed or changed.
-- Existing QEMU configuration and container build behavior are byte-for-byte unchanged.
+- Existing QEMU configuration and container build commands/assertions are unchanged, and
+  the existing container verifications continue to pass.
 - `just verify` passes.
 
 ## Workflow facts
@@ -54,4 +56,3 @@ parsing. Compromise of the reviewed upstream release itself is outside this issu
 - Base branch: `main`
 - Guardrail: `just verify`
 - Host: x86_64; targets: amd64, arm64, ppc64le; relationship: included
-

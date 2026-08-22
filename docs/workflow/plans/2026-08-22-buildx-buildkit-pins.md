@@ -10,7 +10,8 @@ Tech stack: GitHub Actions YAML and pytest.
 
 - Buildx is `v0.36.1`.
 - BuildKit is `moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8`.
-- Existing QEMU configuration and container build behavior remain unchanged.
+- Existing QEMU configuration and container build commands/assertions remain unchanged;
+  existing container verifications continue to pass.
 - Base branch is `main`; the guardrail is `just verify`.
 
 ## Task 1: Enforce and configure the pins
@@ -20,8 +21,8 @@ Files: modify `tests/test_repository_contract.py` and `.github/workflows/verify.
 Interfaces: the test consumes the workflow's existing setup-buildx action line and its YAML
 `with` mapping. CI relies on that step to create the builder used by `just verify-container`.
 
-1. Extend `test_native_verifier_versions_and_ci_matrix_are_explicit` to require the exact
-   `version: v0.36.1` line and exact
+1. Extend `test_native_verifier_versions_and_ci_matrix_are_explicit` to extract the bounded
+   setup-buildx step and require its exact `version: v0.36.1` line and exact
    `image=moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8`
    driver option while retaining its QEMU assertion.
 2. Run `uv run pytest -q tests/test_repository_contract.py` and expect failure because the
@@ -31,8 +32,9 @@ Interfaces: the test consumes the workflow's existing setup-buildx action line a
 4. Run `uv run pytest -q tests/test_repository_contract.py` and expect all tests to pass.
 5. Run `just verify` and expect every repository guardrail, including actionlint, zizmor,
    pytest, and multi-architecture container verification, to pass with zero warnings.
-6. Review `git diff main...HEAD` and confirm no QEMU or container behavior changed, then
-   commit with a Conventional Commit subject no longer than 72 characters.
+6. Review `git diff main...HEAD` and confirm no QEMU configuration or container build
+   command/assertion changed, then commit with a Conventional Commit subject no longer
+   than 72 characters.
 
 Acceptance: both pins are exact and readable, the regression test bites before the workflow
 edit and passes afterward, and the full guardrail is green. Rollback is a single commit revert.
