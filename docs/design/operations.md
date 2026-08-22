@@ -36,8 +36,8 @@ Deployment requirements, data lifecycle, recovery, and observability.
 hmc-mcp is consumed as a library, pinned by **git tag** when one exists. It is
 unpublished, untagged at time of writing, and statically versioned, so a version string
 carries no information. ADR 0027 permits a temporary full-SHA pin protected by the
-facade-signature test; the exception expires when the upstream `v0.1.0` git tag is
-created. Its runtime dependencies are exactly pinned upstream (`httpx`, `pydantic`,
+facade-signature test. Creation of the upstream `v0.1.0` git tag expires either that SHA
+or any earlier tag pin. Its runtime dependencies are exactly pinned upstream (`httpx`, `pydantic`,
 `pydantic-settings`, `asyncssh`), which constrains Bunson's own resolution: today
 those pins are the latest releases of each and resolve cleanly alongside FastAPI,
 SQLAlchemy 2 and Psycopg 3 (ADR 0027), so the constraint is latent rather than active. It becomes

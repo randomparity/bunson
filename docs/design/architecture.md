@@ -118,8 +118,8 @@ non-goals and provisioning.md, Diagnosis floor.
   pinned manifest with the upstream issue that will retire it, and a CI test
   forbids importing any hmc-mcp symbol whose body calls `asyncio.run()`.
   hmc-mcp is unpublished and untagged. Pin it by git tag when one exists; until then,
-  ADR 0027 permits a full-SHA pin protected by the facade-signature test, expiring when
-  the upstream `v0.1.0` git tag is created.
+  ADR 0027 permits a full-SHA pin protected by the facade-signature test. Creation of the
+  upstream `v0.1.0` git tag expires either that SHA or any earlier tag pin.
 
   Each manifest entry has an owning upstream issue, and the entry is deleted
   when the issue closes:
@@ -132,7 +132,7 @@ non-goals and provisioning.md, Diagnosis floor.
   | `set_lpar_description` / re-stamp | hmc-mcp#376 | M3 |
   | Optical media (mount/unmount/list) | hmc-mcp#362, #363 | M4 |
   | Bulk ownership read | hmc-mcp#375 | M1 |
-  | Replace the temporary SHA pin with `v0.1.0` | hmc-mcp#382 | Post-tag re-pin |
+  | Replace the initial pin with `v0.1.0` | hmc-mcp#382 | Post-tag re-pin |
 
   Long-running HMC jobs are polled by Bunson against a job identifier
   persisted on `provisioning_job`, never by holding an open client for the

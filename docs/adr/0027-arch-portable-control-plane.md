@@ -33,19 +33,23 @@ driver. Do not depend on `asyncpg`. Do not install or enable `uvloop`. The lock 
 a compatible Psycopg 3 release; at decision time, `psycopg-binary` 3.3.4 supplies
 ppc64le wheels for its supported CPython versions.
 
-The ppc64le lockfile audit accepts a package only when it resolves to either a
-ppc64le-compatible wheel or a `py3-none-any` wheel. The enumerated source-build
-exemption list is currently **empty**. An unlisted source build fails the audit. Any
-future entry must name the package and version constraint, the reviewer accountable for
-accepting the build risk, and an expiry date or milestone; an expired entry fails the
-audit until it is removed or replaced by a newly reviewed entry.
+The ppc64le lockfile audit accepts a package only when every active dependency marker
+resolves to a wheel compatible with the declared Python ABI and `linux/ppc64le`, using
+standard wheel-tag semantics; a compatible `py3-none-any` wheel also passes. Missing or
+malformed artifact data and source distributions fail closed unless an exact enumerated
+source-build exemption applies. The exemption list is currently **empty**. An unlisted
+source build fails the audit. Any future entry must name the package and version
+constraint, the reviewer accountable for accepting the build risk, and an expiry date or
+milestone; an expired entry fails the audit until it is removed or replaced by a newly
+reviewed entry.
 
 hmc-mcp is pinned by tag if a tag exists when its M0 pinning work begins. If no tag
 exists, issue #7 pins it temporarily by full commit SHA and protects the pin with the
 facade-signature test required by the architecture design. This decision replaces ADR
-0001's rejection of a SHA pin only for that bounded contingency. The contingency expires
-when the `v0.1.0` git tag is created in randomparity/hmc-mcp: issue #7 must then re-pin
-Bunson to that tag and remove the SHA contingency.
+0001's rejection of a SHA pin only for that bounded contingency. Creation of the `v0.1.0`
+git tag in randomparity/hmc-mcp expires every earlier initial pin, whether a SHA or a
+pre-`v0.1.0` tag: issue #7 must then re-pin Bunson to `v0.1.0` and remove the SHA
+contingency when present.
 
 Ppc64le image compatibility remains an M0 requirement. Executing the test suite on
 ppc64le is deferred to M7; until then, architecture-specific runtime behaviour is not
