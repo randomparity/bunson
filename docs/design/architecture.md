@@ -12,7 +12,7 @@
                         Postgres
                               ▲
               in-process asyncio workers (lifespan-managed):
-               reconciler · scheduler · provisioner · executor
+               reconciler · scheduler · provisioner · executor · watchdog
                               │
               BackendProvider (protocol)
                ├── HmcProvider      → hmc_mcp.api → HMC REST (+SSH fallback)
@@ -65,9 +65,10 @@ class BackendProvider(Protocol):
 ```
 
 - **HmcProvider** wraps `hmc_mcp.api` directly (D4): `HMCClient`,
-  `create_and_stamp_lpar`, `dlpar_proc/dlpar_mem`, SR-IOV logical port
-  assignment, `map_storage`, `upload_iso`, `hmc_install_lpar`, `power_lpar`,
-  `wait_for_submitted_job`. Long-running HMC jobs use hmc-mcp's polling
+  `create_and_stamp_lpar`, `hmc_dlpar_proc`/`hmc_dlpar_mem`, SR-IOV logical
+  port assignment, `map_storage`, `upload_iso`, `hmc_install_lpar_os`,
+  `power_lpar`, `wait_for_submitted_job`. (Names verified against
+  hmc-mcp; pinned in M0.) Long-running HMC jobs use hmc-mcp's polling
   (`wait_for_job`); Bunson wraps these as cancellable tasks with its own
   deadlines recorded on `provisioning_job`.
 - **X86Provider** shells `ipmitool` for power/boot-device, writes
@@ -106,4 +107,8 @@ admin).
 - One host running bunson-api; Postgres; network reachability to HMC(s) (TCP
   443/12443 + SSH) and to lab management networks for IPMI/PXE.
 - TFTP root directory (can be a mounted share) reachable by lab networks.
+- DHCP for PXE networks: either the lab's existing DHCP sets
+  `next-server`/`filename` toward Bunson's TFTP root, or Bunson-managed
+  proxyDHCP (dnsmasq) on those segments — ownership is a per-site decision
+  recorded in backend config; without one of these, netboot never starts.
 - NIM master pre-configured with SPOT/lpp_source resources per supported image.

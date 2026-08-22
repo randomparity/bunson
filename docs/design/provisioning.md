@@ -11,7 +11,7 @@ drives it, hmc-mcp supplies the HMC operations.
 1. `create_lpar` — `create_and_stamp_lpar` (REST, SSH fallback on 406) with
    ownership token stamped in the description.
 2. CPU/MEM — set at create from placement plan; later changes via DLPAR
-   (`dlpar_proc`/`dlpar_mem`) when RMC is active.
+   (`hmc_dlpar_proc`/`hmc_dlpar_mem`) when RMC is active.
 3. Networking — per spec:
    - `virt_eth`: virtual Ethernet adapter on the CEC vswitch w/ VLAN tag;
    - `sriov`: SR-IOV logical port creation on the chosen physical port
@@ -23,8 +23,12 @@ drives it, hmc-mcp supplies the HMC operations.
 
 ### Install method A: NIM (D2)
 
-1. Select Image's NIM variant (master, SPOT, lpp_source).
-2. Submit `hmc_install_lpar` job with client IP/gateway/netmask/VLAN params.
+1. Select Image's NIM variant (master, SPOT, lpp_source) plus the image's
+   NIM `script` customization resource: at first boot it fetches the
+   enrollment token + SSH keys from Bunson's asset endpoint and installs
+   bunson-agent — this is the access-injection mechanism that makes the
+   post-install SSH probe and runner-mode tmt possible.
+2. Submit `hmc_install_lpar_os` job with client IP/gateway/netmask/VLAN params.
 3. Poll via `wait_for_submitted_job`; Bunson-side deadline recorded on the job.
 4. Post-install verify: RMC active state poll → SSH reachability probe →
    mark `ready`.
@@ -57,9 +61,12 @@ polls verify effect. Quiescent period per system.
 
 1. Placement picks a registered physical machine matching static shape.
 2. PXE: write grub2/pxelinux config into managed TFTP root keyed by MAC;
-   fetch kernel/initrd from Image's `pxe` variant; render kickstart/preseed/
-   autoinstall from template + system facts; serve over HTTPS (boot config
-   points at Bunson's asset endpoint).
+   the segment's DHCP or Bunson-managed proxyDHCP must point booting
+   machines at that TFTP root (ownership per backend config — see
+   architecture.md deployment requirements). Fetch kernel/initrd from the
+   Image's `pxe` variant; render kickstart/preseed/autoinstall from
+   template + system facts; serve over HTTPS (boot config points at
+   Bunson's asset endpoint).
 3. Power: `ipmitool chassis bootdev pxe` + `power on` via command queue.
 4. Install completion: agent callback (same bunson-agent as ppc64le ISO path)
    or installed-marker file via the provisioning hook; then post-install
@@ -69,8 +76,20 @@ polls verify effect. Quiescent period per system.
 
 ## bunson-agent
 
-Small cross-arch agent (static binary / RPM+deb) that:
+Small cross-arch agent (static binary / RPM+deb).
 
+**Bootstrap.** Delivery: the install path hands the agent to the freshly
+installed OS — NIM `script` cust resource (ppc64le/NIM), cloud-init seed
+package URL (ppc64le/ISO), kickstart/preseed package stanza (x86) — all
+fetching the binary from Bunson's asset endpoint. TLS: the seed/cust asset
+pins the org CA (or Bunson's serving cert) so first contact is trusted.
+Enrollment: single-use short-TTL token (minted at install-job creation).
+Post-enrollment: enrollment mints an install-scoped agent credential
+(system-bound, revocable at deprovision) used for heartbeats, log streaming,
+and results — distinct from principal authz; the API records its calls with
+client class `agent-system` in AuditLog.
+
+**Duties.**
 1. Enrolls with a per-install token (minted at install-job creation,
    single-use, short TTL).
 2. Reports install-complete and heartbeat (uptime, kernel, detected

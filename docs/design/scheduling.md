@@ -33,8 +33,13 @@ A system is a candidate for `spec` iff all hold:
    site can serve it (NIM reachable from target network; ISO in HMC media
    library or uploadable).
 
-Candidate sets refresh when reconciler changes capacity (dirty-flag the
-affected CECs' pending requests).
+Candidate sets refresh on any event that can change candidacy, each
+dirty-flagging the affected pending requests: reconciler capacity changes
+(the CEC's and neighbors' requests), access-policy or pool-policy edits,
+loan grants/releases, system status flips (manual/broken), and image
+registrations (requests matching that arch/method). Regardless of cached
+candidacy, placement re-validates effective policy at match time — a stale
+candidate set can narrow scheduling but never authorize an ineligible match.
 
 ## Placement selection
 
