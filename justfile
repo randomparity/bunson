@@ -4,7 +4,7 @@ verify:
     uv run ruff check .
     uv run ruff format --check .
     uv run ty check
-    uv run detect-secrets scan $(git ls-files)
+    git ls-files -z | xargs -0 uv run detect-secrets-hook --baseline .secrets.baseline --
     actionlint
     zizmor .github/workflows/
     uv run pytest -q

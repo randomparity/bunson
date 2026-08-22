@@ -1,6 +1,8 @@
 import importlib
 import pathlib
 import re
+import subprocess
+import sys
 import tomllib
 from typing import Any
 
@@ -77,7 +79,7 @@ def test_justfile_owns_all_verification_commands() -> None:
         "uv run ruff check .",
         "uv run ruff format --check .",
         "uv run ty check",
-        "uv run detect-secrets scan $(git ls-files)",
+        "git ls-files -z | xargs -0 uv run detect-secrets-hook --baseline .secrets.baseline --",
         "actionlint",
         "zizmor .github/workflows/",
         "uv run pytest -q",
@@ -124,6 +126,29 @@ def test_ci_uses_postgres_service_database() -> None:
     assert "pg_isready" in workflow
     assert "TEST_DATABASE_URL:" in workflow
     assert "postgresql+psycopg://" in workflow
+
+
+def test_secret_gate_rejects_detected_secret(tmp_path: pathlib.Path) -> None:
+    secret_file = tmp_path / "secret.txt"
+    secret_file.write_text("token = ghp_" + "A" * 36 + "\n")
+    hook = pathlib.Path(sys.executable).with_name("detect-secrets-hook")
+
+    result = subprocess.run(  # noqa: S603 - this test exercises the locked hook executable.
+        [
+            str(hook),
+            "--baseline",
+            str(ROOT / ".secrets.baseline"),
+            "--",
+            str(secret_file),
+        ],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert "Potential secrets" in result.stdout
 
 
 def test_prek_fresh_checkout_commands_are_documented_and_hook_is_local() -> None:
