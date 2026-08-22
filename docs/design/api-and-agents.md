@@ -43,12 +43,15 @@ a test requirement, not an aspiration.
 - Long-lived automation: refresh-token or token-exchange endpoint
   (`/auth/token`) scoped to Bunson audiences; no Bunson-minted passwords.
 - Break-glass local admin for IdP-outage recovery: install generates a
-  single-use secret printed once to the operator (never stored server-side);
-  first use forces rotation to an SSH-key-only principal — no Bunson-minted
-  passwords exist at any point. Scope during outage: admin role only, every
-  action audit-tagged with its client class. The account auto-disables on
-  the next successful IdP login and must be re-seeded deliberately for the
-  next outage.
+  single-use secret printed once to the operator; the server stores only a
+  hash verifier (never plaintext), which first-use validation checks. First
+  use forces rotation to a second install-generated single-use secret — the
+  recovery path stays entirely inside the secret mechanism; no Bunson-minted
+  passwords persist. Scope during outage: admin role only, every action
+  audit-tagged with its client class. The account disables when an operator
+  with working IdP access revokes it, or automatically after 3 consecutive
+  successful OIDC authentications post-outage; it must be re-seeded
+  deliberately for the next outage.
 
 ## Authorization
 

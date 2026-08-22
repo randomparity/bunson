@@ -65,10 +65,12 @@ closed by the provider check + provisioning retry).
 **Reservation handover for pooled systems.** Release-to-pool rewrites the
 system's AccessPolicy to the pool-marker state (creator grants dropped; pool
 policy governs via D9) and stamps the pool marker, but defers agent-
-credential revocation to handover: the executor pushes a freshly minted,
-single-use per-reservation handover token to the agent over its still-valid
-pre-release credential, immediately revokes that credential, and the agent
-exchanges the token for a new system-bound credential and re-fetches the new
+credential revocation to handover: when a pooled system matches, Bunson
+mints a single-use per-reservation handover token and marks it
+pending; the agent — still holding its pre-release credential — polls the
+pending-handover endpoint during the idle window, presents the token, and
+receives a new system-bound credential in exchange (the old credential is
+revoked at that exchange). The agent then re-fetches the new
 principal's per-reservation SSH keys and seed data from Bunson's asset
 endpoint. The idle-in-pool window is bounded: the watchdog revokes a
 still-unexchanged agent credential (default 24h, config) after release, so
