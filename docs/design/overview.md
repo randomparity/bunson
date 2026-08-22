@@ -31,7 +31,8 @@
   definition not yet a defined NIM client.
 - Console access: no vterm/SOL capture in MVP. `console_url` returns `None`
   for PowerVM; a pre-enrollment install failure is diagnosed from HMC job
-  status and reference codes alone (see provisioning.md, Diagnosis floor).
+  status and reference codes alone — see provisioning.md, Diagnosis floor, and
+  [ADR 0003](../adr/0003-no-console-capture-in-mvp.md).
 - Multi-lab geographic distribution beyond a `Site` grouping and per-site
   backends.
 - Firmware update orchestration (hmc-mcp can do it; not exposed in MVP).
@@ -54,14 +55,20 @@
 
 ## Settled decisions
 
-| # | Decision | Consequence |
-|---|---|---|
-| D1 | Include Beaker's Job/RecipeSet/Recipe + results model | Harness = tmt + fmf in git; no task RPM repo, no beah |
-| D2 | ppc64le install supports both NIM-driven and ISO + cloud-init | Image registry carries per-image install variants |
-| D3 | LPAR lifecycle is a per-request policy: `ephemeral` (delete on release) or `persistent` (return to pooled inventory) | Inventory must model pooled LPARs; scheduler may re-match persistent LPARs |
-| D4 | Stack: Python ≥3.11, FastAPI, Postgres, SQLAlchemy 2 + Alembic, in-process asyncio workers | hmc-mcp imported directly as a library — no service boundary; M0 pins exact module paths (see architecture.md) |
-| D5 | Auth: OIDC; agents are the same principals as humans | Single permission engine; audit records actor + client class |
-| D6 | ppc64le inventory truth is auto-synced from the HMC; HMC wins on technical facts | Reconciler loop; manual entry only for physical/organizational metadata and x86 |
-| D7 | x86 in MVP via IPMI (ipmitool) + PXE netboot | Second BackendProvider; TFTP/HTTP boot assets managed by Bunson |
-| D8 | MVP surfaces: REST API + CLI + MCP server; GUI post-MVP | API-first; MCP/CLI are thin clients; agent-parity is a test requirement |
-| D9 | Effective access policy = system policy ∪ policies of all pools containing the system (authorized by user during design review, 2026-08-21) | Deliberate widening vs Beaker's single-active-policy model: adding a principal to any pool grants access to every system in every pool sharing that principal; loans and quotas still constrain scheduling independently |
+D1–D9 are frozen pre-ADR decisions, retained by number because nineteen places in
+these documents reference them. **Every decision from here forward is an ADR** under
+[`docs/adr/`](../adr/); this table is its index, and the `Record` column links the
+records that elaborate or amend a row. An ADR can retire a decision with a
+supersession banner, which a table row cannot — that is why the scheme changed.
+
+| # | Decision | Consequence | Record |
+|---|---|---|---|
+| D1 | Include Beaker's Job/RecipeSet/Recipe + results model | Harness = tmt + fmf in git; no task RPM repo, no beah | — |
+| D2 | ppc64le install supports both NIM-driven and ISO + cloud-init | Image registry carries per-image install variants | — |
+| D3 | LPAR lifecycle is a per-request policy: `ephemeral` (delete on release) or `persistent` (return to pooled inventory) | Inventory must model pooled LPARs; scheduler may re-match persistent LPARs | — |
+| D4 | Stack: Python ≥3.11, FastAPI, Postgres, SQLAlchemy 2 + Alembic, in-process asyncio workers | hmc-mcp imported directly as a library — no service boundary | [0001](../adr/0001-consume-hmc-mcp-through-the-supported-facade.md), [0004](../adr/0004-one-hmc-session-per-backend-flow.md) |
+| D5 | Auth: OIDC; agents are the same principals as humans | Single permission engine; audit records actor + client class | — |
+| D6 | ppc64le inventory truth is auto-synced from the HMC; HMC wins on technical facts | Reconciler loop; manual entry only for physical/organizational metadata and x86 | [0002](../adr/0002-lpar-ownership-by-stamp-or-job-correlation.md) |
+| D7 | x86 in MVP via IPMI (ipmitool) + PXE netboot | Second BackendProvider; TFTP/HTTP boot assets managed by Bunson | — |
+| D8 | MVP surfaces: REST API + CLI + MCP server; GUI post-MVP | API-first; MCP/CLI are thin clients; agent-parity is a test requirement | — |
+| D9 | Effective access policy = system policy ∪ policies of all pools containing the system (authorized by user during design review, 2026-08-21) | Deliberate widening vs Beaker's single-active-policy model: adding a principal to any pool grants access to every system in every pool sharing that principal; loans and quotas still constrain scheduling independently | — |
