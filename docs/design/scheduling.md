@@ -138,10 +138,21 @@ On reservation end (watchdog expiry, explicit release, recipe finish):
    (reprovision = re-run install with a default image before returning to pool).
 2. Ephemeral LPAR → deprovision pipeline (deactivate → delete → capacity back
    under CEC). Persistent → mark idle, return to pool.
-3. Release the address allocation and tear down Bunson-managed DNS records
-   (records merely observed are left alone). In `netbox` and `pool` modes the
-   address returns immediately; in `external-dhcp` mode release is a lease
-   expiry, so the reverse-match must not assume the address is available yet.
+3. Address handling depends on which branch step 2 took, and the distinction is
+   load-bearing:
+   - **Deprovisioned (ephemeral, or persistent under `reprovision`)** — release
+     the allocation and tear down Bunson-managed DNS records (records merely
+     observed are left alone). In `netbox` and `pool` modes the address returns
+     immediately; in `external-dhcp` mode release is a lease expiry, so the
+     reverse-match must not assume the address is available yet.
+   - **Returned to pool, still running** — the allocation **stays `bound` and
+     the DNS record stands**. A pooled system keeps its address across
+     reservations. Releasing it here would strand the agent that must poll the
+     pending-handover endpoint during the idle window, forcing every reuse into
+     the reprovisioning fallback and defeating handover entirely.
+
+   The address is released when the system is destroyed or reinstalled, not
+   when a reservation ends.
 4. Executor fires the reverse-match pass.
 
 ## Deadlock/timeout rules

@@ -72,8 +72,22 @@ Technical facts (capacity, ports, LPAR existence/CPU/MEM) are reconciler-
 owned columns: API writes to them are rejected with 409; the reconciler
 overwrites at each sync and records drift events into **InventoryEvent**
 (system, field, old, new, source). Manual fields (location, notes, owner
-tags, fqdn alias) are human-owned and never touched by reconciliation.
-Conflict resolution is therefore structural, not procedural.
+tags) are human-owned and never touched by reconciliation. Conflict resolution
+is therefore structural, not procedural.
+
+Two columns are neither, and saying so keeps the rule honest:
+
+- **`NicPort.network_id`** is an *operator mapping on a reconciler-owned row*.
+  The reconciler discovers the port and its VLAN; only a human knows which
+  `Network` in which zone that VLAN corresponds to. The mapping is
+  human-owned and survives reconciliation; everything else on the row does not.
+  An unmapped port is visible in inventory and never a scheduling candidate,
+  which makes the gap explicit rather than silently unschedulable.
+- **`LogicalSystem.fqdn`** has two sources. For a statically registered system
+  it is a manual field as before. For a dynamically provisioned one it is
+  derived from the `AddressAllocation` and its `DnsRecord`, written by the
+  provisioner and cleared at deprovision. The column records which, so nothing
+  has to guess whether a human or a provisioning job owns the name.
 
 ## Requesting
 
@@ -150,8 +164,12 @@ Beaker's hierarchy, trimmed:
   and which carries `reuse_policy`: `handover` (default) or
   `reprovision-always`, governing persistent-reuse handover; see
   scheduling.md),
-  and per **Backend** (carries only the `provision` grant — the
-  authorization for creating systems on that backend's capacity).
+  per **Backend** (carries only the `provision` grant — the
+  authorization for creating systems on that backend's capacity),
+  and per **Zone** (carries only `view`, `reserve` and `provision`). The Zone
+  attachment composes differently from the others: system and pool policies
+  union, and the zone policy **intersects** — see api-and-agents.md,
+  Authorization, and ADR 0010.
 - **AuditLog** — actor principal, client class from the canonical
   enumeration `cli` | `mcp` | `http` | `internal-worker` | `agent-system` |
   `local-admin`, action, target, diff summary. Written for every mutation,

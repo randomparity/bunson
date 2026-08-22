@@ -55,7 +55,11 @@ disappeared and one place to change when it should not have.
 
 Independent floors apply to records that exist for accountability rather than
 convenience: `AuditLog` and `InventoryEvent` have their own minimum retention and are
-not governed by a Job's class. A `ProvisioningJob` row is **exempt while the system it
+not governed by a Job's class. `IdempotencyRecord` has its own TTL for a different
+reason — it bounds a table that would otherwise grow with every mutating request, and
+its length is a real trade: too short and a slow client retry creates a duplicate, too
+long and the table grows without benefit. It defaults to hours rather than minutes,
+because provisioning is slow. A `ProvisioningJob` row is **exempt while the system it
 created still exists**, because ownership correlation depends on it (ADR 0002) —
 garbage-collecting it would turn a recoverable unstamped LPAR into an orphan.
 

@@ -76,8 +76,11 @@ implementing them as originally written would produce code that has to be torn o
 
 - SystemSpec validation with `schema_version` and the up-converter (ADR 0025);
   Request model; Image registry (NIM variant).
-- `IpamProvider` seam with **`pool` mode only**; `AddressAllocation` leasing and the
-  orphan sweep (ADRs 0007–0008).
+- `IpamProvider` seam with **`pool` mode only**; `AddressAllocation` leasing, and the
+  **`gc` worker** carrying the address orphan sweep (ADRs 0007–0008). The worker
+  arrives here rather than in M7 because the sweep it performs is what stops a
+  crashed provisioning job from leaking an address; retention classes are added to
+  it in M7.
 - Scheduler: candidate computation including zone and address predicates, placement,
   reverse-match ([scheduling.md](scheduling.md)); per-principal quotas; blocker
   reports.
@@ -137,7 +140,8 @@ most of it is load-bearing for provisioning.
 
 ## M7 — Hardening & MVP cut (weeks 20–21)
 
-- `gc` worker and retention classes (ADR 0023); crash-recovery sweeps; retry/backoff
+- Retention classes added to the M3 `gc` worker (ADR 0023); crash-recovery sweeps;
+  retry/backoff
   tuning; quota enforcement tests; agent-parity matrix (human vs agent outcome
   equality); structured logging, correlation ids, the metric set and the blocker
   endpoint (ADR 0026); deployment docs; scheduler query performance pass.

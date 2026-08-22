@@ -43,7 +43,7 @@ a test requirement, not an aspiration.
   | `/requests` | create (SystemSpec), get, cancel, list — dynamic provisioning entry point |
   | `/jobs` `/jobs/{id}/recipesets` `/recipes` `/recipes/{id}/results` | job model |
   | `/recipes/{id}/watchdog` | extend |
-  | `/logs/{log_id}` | log upload (agent) + serving; `log_id` is opaque and resolution is server-side |
+  | `/logs`, `/logs/{log_id}` | `POST /logs` opens a log and returns its opaque id; append and fetch by id thereafter. `log_id` is opaque and its storage location is resolved server-side |
   | `/zones`, `/networks`, `/networks/{id}/allocations` | zone and address inventory |
   | `/runners` | runner host registration, enable/drain/disable |
   | `/images`, `/pools`, `/sites`, `/backends`, `/users`, `/groups` | admin |
@@ -80,10 +80,22 @@ a test requirement, not an aspiration.
 ## Authorization
 
 - Server-side permission engine only; clients never compute access.
-- Effective policy = system policy ∪ policies of every pool containing the
-  system — settled decision **D9** (overview.md), including its stated
-  security consequence. Loans and quotas still constrain scheduling
-  independently of grants.
+- Effective policy composes in two directions, and the asymmetry is deliberate:
+  - **Union across systems and pools** — system policy ∪ policies of every pool
+    containing the system, settled decision **D9** (overview.md), including its
+    stated security consequence.
+  - **Intersection with the zone** — the caller must additionally hold the
+    permission on the system's `Zone`. Zone access is a gate, not a grant
+    (ADR 0010): zone permission alone reaches nothing, and a pool grant without
+    zone permission reaches nothing. This is the one place access is *narrowed*,
+    and it is what makes a zone usable as a tenancy boundary against D9's
+    deliberate widening.
+
+  A principal holding a pool grant in a zone they cannot enter is denied. That
+  case is specifically covered in the permission-engine tests and the
+  agent-parity matrix, because it is the one a mixed composition rule gets wrong
+  by failing open.
+- Loans and quotas still constrain scheduling independently of grants.
 - **Dynamic provisioning authorization**: CEC/backend candidates (system
   creation) are gated by a `provision` grant attached to SystemPools and
   Backends — creating an LPAR consumes that pool/backend's capacity, so it
@@ -95,6 +107,9 @@ a test requirement, not an aspiration.
 - Permissions: `view`, `reserve`, `provision` (create systems on a
   pool/backend), `control` (power/console), `edit_system`,
   `edit_policy`, `loan_self`, `loan_any`; admin role for backends/users/images.
+  `view`, `reserve` and `provision` are the three that a Zone policy gates —
+  an AccessPolicy attached to a Zone carries only those, since the rest are
+  properties of a system rather than of entering a zone.
 - Quotas (concurrent systems, reservation-hours) attach to principals/groups;
   enforcement at scheduling time.
 
