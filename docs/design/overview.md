@@ -22,8 +22,16 @@
 - Web UI (post-MVP; the API is designed so the UI is a thin client).
 - SAN/fabric zoning automation (hmc-mcp gap; NPIV requests map pre-zoned
   fabric resources in MVP, see provisioning.md).
-- NIM master management: NIM is an existing, pre-configured service; Bunson
-  consumes it (SPOT/lpp_source registration is out of scope).
+- NIM master *inventory* management: registering SPOT/lpp_source resources,
+  managing filesets, and maintaining the NIM master are out of scope — it is
+  an existing, pre-configured service. Bunson does perform the **per-install**
+  NIM work (define the client machine, allocate the image's resources,
+  deallocate afterward) over SSH via its `NimProvider`, because the HMC's
+  install job carries only network parameters and a freshly created LPAR is by
+  definition not yet a defined NIM client.
+- Console access: no vterm/SOL capture in MVP. `console_url` returns `None`
+  for PowerVM; a pre-enrollment install failure is diagnosed from HMC job
+  status and reference codes alone (see provisioning.md, Diagnosis floor).
 - Multi-lab geographic distribution beyond a `Site` grouping and per-site
   backends.
 - Firmware update orchestration (hmc-mcp can do it; not exposed in MVP).

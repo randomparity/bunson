@@ -126,7 +126,11 @@ Beaker's hierarchy, trimmed:
 - **Installation** — one OS-install attempt: image, method (`nim` | `iso`),
   rendered asset refs, started/finished, failure reason.
 - **Image** — registry entry: name, arch, variants:
-  - `nim`: NIM master + SPOT/lpp_source resource names,
+  - `nim`: NIM master address + credentials ref, SPOT and lpp_source resource
+    names, and the `script` customization resource. The HMC's install job
+    consumes none of these — it takes only network parameters — so they are
+    consumed by Bunson's `NimProvider`, which defines the client and allocates
+    the resources over SSH before the job is submitted (see provisioning.md),
   - `iso`: source URL (validated against hmc-mcp's ISO allowlist config),
     cloud-init seed strategy,
   - `pxe`: kernel/initrd/rootfs URLs + kickstart/preseed/autoinstall template id.

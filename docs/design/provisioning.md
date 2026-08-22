@@ -13,8 +13,12 @@ drives it, hmc-mcp supplies the HMC operations.
    a second `set_lpar_description` write appends Bunson's
    `bunson:<job-id>:<principal>` suffix (see architecture.md, Ownership
    stamping).
-2. CPU/MEM — set at create from placement plan; later changes via DLPAR
-   (`hmc_dlpar_proc`/`hmc_dlpar_mem`) when RMC is active.
+2. CPU/MEM — set at create from placement plan; later changes via DLPAR when
+   RMC is active. Upstream exposes DLPAR only as synchronous MCP tools that
+   cannot be called from the API's event loop, and offers no async equivalent
+   at any layer, so Bunson drives the resource-change document against
+   `HMCClient.modify_logical_partition` itself until upstream extracts one
+   (see architecture.md, BackendProvider protocol).
 3. Networking — per spec:
    - `virt_eth`: virtual Ethernet adapter on the CEC vswitch w/ VLAN tag;
    - `sriov`: SR-IOV logical port creation on the chosen physical port
@@ -26,15 +30,45 @@ drives it, hmc-mcp supplies the HMC operations.
 
 ### Install method A: NIM (D2)
 
-1. Select Image's NIM variant (master, SPOT, lpp_source) plus the image's
-   NIM `script` customization resource: at first boot it fetches the
-   enrollment token + SSH keys from Bunson's asset endpoint and installs
-   bunson-agent — this is the access-injection mechanism that makes the
-   post-install SSH probe and runner-mode tmt possible.
-2. Submit `hmc_install_lpar_os` job with client IP/gateway/netmask/VLAN params.
-3. Poll via `wait_for_submitted_job`; Bunson-side deadline recorded on the job.
-4. Post-install verify: RMC active state poll → SSH reachability probe →
+The HMC's `InstallLPAR` job carries **only** network parameters — NIM server
+IP, gateway, netmask, client IP, VLAN, timeout. It selects no SPOT, no
+lpp_source, no bosinst resource, and defines no client; it assumes the NIM
+master already has this machine defined with its resources allocated. Since
+Bunson creates LPARs that did not exist a minute ago, something must do that
+NIM-side work per install, and it is Bunson (see overview.md non-goals and
+`NimProvider` below).
+
+1. **NIM preflight** — `NimProvider` connects to the image's NIM master over
+   SSH and verifies reachability and that the image's SPOT and lpp_source
+   resources exist. Failing here makes an unsatisfiable request a scheduling
+   blocker instead of a two-hour install timeout with no console to explain it.
+2. **Define the client** — `NimProvider` defines the machine object for the
+   new LPAR and allocates the image's SPOT/lpp_source plus the `script`
+   customization resource. That script is the access-injection mechanism: at
+   first boot it fetches the enrollment token and SSH keys from Bunson's asset
+   endpoint and installs bunson-agent, which is what makes the post-install SSH
+   probe and runner-mode tmt possible.
+3. **Submit the install job** — build the `InstallLPAR` job document with the
+   allocated client IP, gateway, netmask and VLAN, submit it, and poll it by a
+   job identifier persisted on `provisioning_job`. Bunson holds its own
+   deadline; it does not hold an open HMC client for the 30–90 minute install,
+   which would not survive a worker restart.
+4. **Post-install verify** — RMC active state poll → SSH reachability probe →
    mark `ready`.
+5. **Deallocate** — release the NIM resources and remove the client definition,
+   recorded as an undo hint so a failed install cleans up after itself.
+
+**Diagnosis floor.** An install that fails before the agent enrolls leaves
+Bunson with the HMC job status and its reference codes, and nothing else.
+There is no console capture in MVP: hmc-mcp has no vterm support of any kind,
+and its SSH transport runs one-shot non-interactive commands that structurally
+cannot host `mkvterm`. Building bounded console capture is real work with real
+hazards (one vterm per partition, a leaked session blocks the operator's own
+console, stray stdin acts on a partition sitting at a firmware prompt) — it is
+prototyped in Bunson against live hardware before anything is promised, and
+`console_url` returns `None` for HmcProvider until then. This is stated plainly
+because opaque install timeouts are the hardest failure class in the system and
+nobody should design a UI or a runbook assuming a console exists.
 
 ### Install method B: ISO + cloud-init (D2)
 
@@ -47,6 +81,12 @@ drives it, hmc-mcp supplies the HMC operations.
 4. Wait for bunson-agent callback (agent phones home over HTTPS with the
    enrollment token) or deadline-expires → failed install.
 5. Eject media, reset boot order to disk.
+
+The attach and eject steps use upstream's optical-media operations
+(`mount_optical_media`, `unmount_optical_media`, `list_optical_mappings`).
+These are shipped and async but are **not exported** from `hmc_mcp.api` — an
+upstream manifest drift, not a design choice — so they enter Bunson's
+unsupported-surface manifest and their export is an M4 prerequisite.
 
 ### Deprovisioning
 
@@ -62,7 +102,10 @@ drives it, hmc-mcp supplies the HMC operations.
 ### Power
 
 Via command queue → `power_lpar` (on/off, bootmode), HMC `lssyscfg` state
-polls verify effect. Quiescent period per system.
+polls verify effect. Quiescent period per system. `power_lpar` is **not**
+ownership-guarded upstream, so on a shared HMC Bunson verifies the stamp
+itself before every power action — and must assume other automation can power
+its systems without being refused (architecture.md, Ownership stamping).
 
 ## x86 (X86Provider)
 
@@ -130,7 +173,11 @@ recipe deadlines and extends on request.
 |---|---|
 | Reserved system transitions to removed/broken while a recipe is active (host loss, CEC maintenance, foreign deletion) | executor aborts the recipe with outcome `aborted/system-loss`, fires RecipeSet sibling abort and releases siblings — no pass-by-absence |
 | Capacity race at provision | re-validate via `can_satisfy`, re-place once, else fail request back to scheduler |
-| Install timeout | fail step, collect console/log refs available, deprovision if ephemeral, mark attempt |
+| Install timeout | fail step, record the HMC job status and reference codes (no console capture exists — see Diagnosis floor), deprovision if ephemeral, mark attempt |
 | Agent never calls home | deadline → failed install, keep LPAR for debug window, then cleanup |
 | Reconciler finds deleted/foreign LPAR owned by Bunson | InventoryEvent + mark system removed/broken; open provisioning jobs cancelled |
 | Power failure ×N | mark `broken` + status_reason (Beaker semantics) |
+| Bunson-created LPAR found carrying a bare or missing ownership stamp | correlate `hmc_uuid` against `ProvisioningJob`; re-stamp on match, quarantine as `foreign` with an InventoryEvent on no match — never leave it unschedulable and unreclaimed |
+| NIM preflight fails (master unreachable, SPOT/lpp_source missing) | fail the request at scheduling time with a blocker report; never create hardware for an install that cannot run |
+| Foreign mutation of an unguarded operation (power, DLPAR, storage re-map, LPM) on a reserved system | reconciler raises an InventoryEvent and the executor treats it as the host-loss class above |
+| Non-terminal provisioning job found after restore-from-backup | quarantine the job, run a reconcile pass, then evaluate each step's verification predicate before re-driving anything |

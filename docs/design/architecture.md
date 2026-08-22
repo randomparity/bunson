@@ -64,16 +64,47 @@ class BackendProvider(Protocol):
     async def power(self, system: LogicalSystem, action: PowerAction) -> None: ...
     async def console_url(self, system: LogicalSystem) -> str | None: ...
 ```
-- **HmcProvider** wraps hmc-mcp directly (D4): `HMCClient`,
-  `create_and_stamp_lpar`, SR-IOV logical port assignment
-  (`assign_sriov_logical_port`), `map_storage`, `upload_iso`, `power_lpar`
-  — these are exported by the `hmc_mcp.api` facade; `hmc_dlpar_proc`/
-  `hmc_dlpar_mem` (server_lpars.py), `hmc_install_lpar_os`
-  (server_vios.py), and `wait_for_submitted_job`/`wait_for_job` (jobs.py)
-  live outside it. M0 pins exact module paths for every import and flags
-  the facade gap upstream to hmc-mcp. Long-running HMC jobs use hmc-mcp's
-  polling (`wait_for_job`); Bunson wraps these as cancellable tasks with
-  its own deadlines recorded on `provisioning_job`.
+`console_url` returns `None` for HmcProvider in MVP — see overview.md
+non-goals and provisioning.md, Diagnosis floor.
+
+- **HmcProvider** wraps hmc-mcp directly (D4). `HMCClient`,
+  `create_and_stamp_lpar`, `assign_sriov_logical_port`, `map_storage`,
+  `upload_iso` and `power_lpar` are exported by the `hmc_mcp.api` facade,
+  which per hmc-mcp's ADR 0029 is the *only* supported import path — its
+  `__all__` is an exhaustive compatibility manifest, and anything outside it
+  may change without a compatibility release.
+
+  **The MCP tool functions are not callable from Bunson.** `hmc_dlpar_proc`
+  and `hmc_dlpar_mem` (`hmc_mcp.server_lpars`) and `hmc_install_lpar_os`
+  (`hmc_mcp.server_vios`) are *synchronous* presentation-layer tools whose
+  bodies run `asyncio.run()` (via `hmc_mcp._app._run`). Calling one from
+  inside the API's running event loop raises `RuntimeError: asyncio.run()
+  cannot be called from a running event loop`. Bunson must never import them.
+  - **Install**: compose the async pieces directly —
+    `hmc_mcp.jobs.install_lpar_job` to build the job document,
+    `HMCClient.submit_job` to submit it, and
+    `hmc_mcp.jobs.wait_for_submitted_job` to poll.
+  - **DLPAR**: no async equivalent exists upstream at any layer; the logic
+    lives only in those sync tool bodies. Bunson reimplements it against
+    `HMCClient.modify_logical_partition` until upstream extracts an
+    operations-layer function.
+
+  **Unsupported-surface manifest.** Every symbol in the two paragraphs
+  above except the six facade exports is unsupported surface: the install
+  composition, the job-polling helpers, `set_lpar_description`, and the
+  optical-media operations M4 needs (`mount_optical_media`,
+  `unmount_optical_media`, `list_optical_mappings`) are all absent from
+  `hmc_mcp.api.__all__`, and `submit_job`/`wait_for_job` are client methods
+  outside ADR 0029's supported lifecycle allowlist (`__init__`, `__aenter__`,
+  `__aexit__`, `is_logged_on`, `logon`, `logoff`). M0 records each one in a
+  pinned manifest with the upstream issue that will retire it, and a CI test
+  forbids importing any hmc-mcp symbol whose body calls `asyncio.run()`.
+  hmc-mcp is unpublished and untagged, so the dependency is pinned by git tag.
+
+  Long-running HMC jobs are polled by Bunson against a job identifier
+  persisted on `provisioning_job`, never by holding an open client for the
+  duration — an install runs 30–90 minutes and must survive a worker restart,
+  which `wait=True` cannot.
 - **X86Provider** shells `ipmitool` for power/boot-device, writes
   pxelinux/grub configs plus kickstart/cloud-init assets into a managed
   TFTP root and serves preseed/autoinstall/kickstart over the API's HTTP
@@ -85,6 +116,25 @@ New backends (e.g. KVM/libvirt pools, other clouds) implement the protocol;
 nothing else in the codebase may branch on hardware type except provider
 internals.
 
+### HMC session strategy
+
+An `HMCClient` context entry performs a full HMC Logon and its exit a Logoff —
+roughly 745 ms round trip, measured upstream. There is no connection pool or
+session cache, and one client is not safe to share across concurrent unrelated
+flows: it mutates its own transport headers on logon and can replace the
+transport entirely during the legacy-port fallback. hmc-mcp's session-reuse
+design is specified but unimplemented, and Bunson does not wait for it.
+
+Rules: one client per (backend, flow) inside `async with`; one long-lived
+session for a whole reconciler pass rather than one per LPAR; a separate
+session per provisioning job; and a per-backend `asyncio.Semaphore` bounding
+concurrent sessions against the HMC's `max web sessions` limit. Bunson always
+constructs its config with `verify_ssl=True` — hmc-mcp defaults it to `False`
+— and passes every credential field explicitly, because `HMCConfig` is a
+settings model that otherwise falls back to ambient `HMC_*` environment
+variables for anything unset, which would silently bleed one backend's
+configuration into another.
+
 ### Ownership stamping
 
 Every dynamically created LPAR gets an ownership stamp in its HMC
@@ -92,23 +142,63 @@ description shaped so hmc-mcp's mutation guard recognizes it:
 `[hmc-mcp owner:bunson created:YYYY-MM-DD] bunson:<job-id>:<principal>`.
 The leading token parses under hmc-mcp's ownership regex, so other
 hmc-mcp-based automation sharing the HMC treats Bunson-owned LPARs as
-foreign-owned and refuses destructive and adapter-assignment mutations
-(delete, rename, description overwrite, decommission, SR-IOV/vNIC/dedicated-
-slot paths). Scope limit: upstream hmc-mcp does not guard DLPAR resource
-changes (`hmc_dlpar_proc`/`hmc_dlpar_mem`) — those remain advisory-only on a
-shared HMC, flagged upstream alongside the facade gap. The trailing
-Bunson-specific fields carry job/principal for audit and reconciliation.
+foreign-owned. The owner field is the constant `bunson`, never the requesting
+principal: hmc-mcp's guard compares the token owner against the caller's
+configured `agent_id`, so a per-principal owner would make Bunson's own guard
+reject Bunson's own LPARs. The trailing Bunson-specific fields carry
+job/principal for audit and reconciliation.
+
+**Guard scope — narrower than it looks.** hmc-mcp's guard covers delete,
+rename, boot-order set/clear, decommission, SR-IOV and dedicated-PCIe
+assign/unassign, vNIC add/remove, the PCIe assignment workflow, description
+writes, and profile edits. It does **not** cover `power_lpar`, DLPAR
+processor/memory changes, `map_storage`, `attach_disk_to_lpar`, `upload_iso`,
+adapter add/delete, or `migrate_lpar` (LPM). On a shared HMC another
+hmc-mcp-based consumer can therefore power off, reshape, re-map storage, or
+live-migrate a Bunson-reserved system mid-recipe without being refused.
+Two consequences: Bunson checks the stamp itself before every unguarded
+mutation it performs, and it treats the resulting states as the host-loss
+class already defined in provisioning.md — a reserved system that moves or
+loses power under it aborts the recipe rather than reporting a pass.
 
 Mechanics: `create_and_stamp_lpar` writes only the bare
 `[hmc-mcp owner:…]` token; Bunson appends its `bunson:<job-id>:<principal>`
-suffix in a second write via hmc-mcp's `set_lpar_description` (module path
-pinned in M0), constrained to the HMC's printable-ASCII, no-record-delimiter
-description rules. The reconciler treats any description carrying the
-`[hmc-mcp owner:bunson …]` token — with or without the appended suffix — as
-Bunson-owned (a bare token means stamping was interrupted; the startup sweep
-completes it); descriptions carrying a foreign `[hmc-mcp owner:…]` token
-are imported as `foreign` (tracked, not schedulable, never mutated);
-unstamped unknown LPARs are tracked as `foreign` until claimed by an admin.
+suffix in a second write via `set_lpar_description`, constrained to the HMC's
+printable-ASCII, no-record-delimiter description rules. That function is
+unsupported surface (see the manifest above) and SSH-only, and there is no
+supported re-stamp operation upstream at all — both are pinned in M0 and
+tracked against upstream issues.
+
+**Three stamp states, not two.** Upstream stamping is best-effort: it swallows
+its own failures and reports the outcome on the creation result rather than
+raising. So a Bunson-created LPAR can carry a full token, a *bare* token
+(the second write was interrupted), or **no token at all**. The last case is
+the dangerous one — the naive rule below would classify it as `foreign`,
+leaving a real LPAR consuming real CEC capacity that Bunson will never
+schedule and never reclaim.
+
+Classification rule: an LPAR is Bunson-owned if its description carries
+the `[hmc-mcp owner:bunson …]` token **or** its `hmc_uuid` matches a
+`ProvisioningJob` row — Bunson records the UUID at create time precisely so an
+unstamped LPAR is still recoverable. A bare or missing token on a
+UUID-correlated LPAR is completed or re-stamped by the startup sweep; the
+creation result's stamp flag is checked at provision time and re-stamped
+immediately rather than deferred. Descriptions carrying a foreign
+`[hmc-mcp owner:…]` token are imported as `foreign` (tracked, not schedulable,
+never mutated); an unstamped LPAR with no matching provisioning job is
+`foreign` until claimed by an admin.
+
+**Reconciler cost.** The description field is read over SSH, one LPAR per
+`lssyscfg --filter` invocation, and hmc-mcp opens a fresh SSH connection per
+invocation — so the naive pass is one HMC login per LPAR per sweep, which does
+not survive a real lab. The reconciler instead issues one bulk
+`lssyscfg -r lpar -m <system> -F name,description` per CEC per pass and caches
+stamps in Postgres, re-verifying over SSH only immediately before a mutation.
+*Open upstream question:* one hmc-mcp code path reads a `description` field
+from the REST LPAR resource while its own ADR and SSH helper both state the
+field is not exposed over REST. If REST works, this whole SSH path collapses
+to a cheap bulk read. M1 must not be built until that is settled against live
+hardware.
 
 ## Failure model
 
@@ -117,8 +207,16 @@ unstamped unknown LPARs are tracked as `foreign` until claimed by an admin.
 - Provider call failures mark the step `failed` with the provider error verbatim;
   the provisioner retries transient classes (network/timeout) with capped
   backoff, never semantic ones (capacity conflict → re-run scheduler instead).
-- A crashed worker leaves rows in non-terminal states; startup sweep re-drives
-  or fails them by deadline.
+- A crashed worker leaves rows in non-terminal states. Every backend-mutating
+  step declares a **verification predicate** — a cheap probe answering "did
+  this already take effect?" (does the LPAR UUID exist, is the address
+  allocated, is the media attached). The startup sweep evaluates the predicate
+  against the backend and re-drives only steps proven not to have landed, then
+  fails the rest by deadline. Re-driving blindly is how a crash mid-create
+  becomes two LPARs, or a crash mid-delete deletes a system someone else has
+  since been given. The same rule, with a wider blast radius, governs
+  restore-from-backup: a restored database is stale against real hardware, so
+  a restore quarantines every non-terminal job until a reconcile pass has run.
 - Watchdog marks systems `broken` after repeated failed power/install attempts,
   with status_reason — same semantics as Beaker's automated→broken.
 
