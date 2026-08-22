@@ -47,7 +47,11 @@ a test requirement, not an aspiration.
 ## Authorization
 
 - Server-side permission engine only; clients never compute access.
-- Effective policy = system policy ∪ pools' policies (Beaker composition).
+- Effective policy = system policy ∪ policies of every pool containing the
+  system. This is a deliberate Bunson decision, not Beaker semantics —
+  Beaker keeps a single active policy per system (custom *or* pool).
+  Union means multi-pool membership grants the widest applicable access;
+  loans and quotas still constrain scheduling independently of grants.
 - Permissions: `view`, `reserve`, `control` (power/console), `edit_system`,
   `edit_policy`, `loan_self`, `loan_any`; admin role for backends/users/images.
 - Quotas (concurrent systems, reservation-hours) attach to principals/groups;
@@ -61,8 +65,8 @@ a test requirement, not an aspiration.
 2. **Same evaluation**: one permission/quota code path; tests run the same
    operation matrix against a human principal and an agent principal and
    require identical outcomes.
-3. **Audit**: every mutation records actor + client class (`cli`/`mcp`/`http`),
-   so "what did the agent do" is answerable.
+3. **Audit**: every mutation records actor + client class from the canonical
+   enumeration in data-model.md, so "what did the agent do" is answerable.
 4. **Machine-readable everything**: no HTML-scraping surfaces, structured
    errors, stable IDs; blocking states (quota, no-candidate) return the
    blocker report from scheduling.md.

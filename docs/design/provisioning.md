@@ -102,9 +102,10 @@ client class `agent-system` in AuditLog.
 Two execution modes per Recipe:
 
 - **runner** (default): scheduler launches tmt in a container on the runner
-  host with `provision --connect <system>` pointing at the reserved system
-  (works for both LPARs and x86; tests run remotely over SSH). Recipe roles
-  map onto tmt multihost guest roles.
+  host with the connect provision method (`--how connect --guest
+  <reserved-system>`, plus SSH user/key from the enrollment-injected
+  credential) (works for both LPARs and x86; tests run remotely over SSH).
+  Recipe roles map onto tmt multihost guest roles.
 - **on-system**: for tests needing local context, the recipe instructs
   bunson-agent to execute tmt plans locally inside a container on the system.
 

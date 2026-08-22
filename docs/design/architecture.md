@@ -111,4 +111,9 @@ admin).
   `next-server`/`filename` toward Bunson's TFTP root, or Bunson-managed
   proxyDHCP (dnsmasq) on those segments — ownership is a per-site decision
   recorded in backend config; without one of these, netboot never starts.
+- Reverse reachability: networks hosting provisioned/installing systems must
+  route to bunson-api's HTTPS endpoint (asset serving, agent enrollment and
+  callbacks), and runner-mode tests require SSH from the runner host to
+  reserved systems. Firewalling these surfaces only as opaque install
+  timeouts — the hardest failure class to diagnose.
 - NIM master pre-configured with SPOT/lpp_source resources per supported image.

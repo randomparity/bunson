@@ -101,11 +101,13 @@ Beaker's hierarchy, trimmed:
 - **AccessPolicy / AccessPolicyRule** — grant `Permission`
   (`view`, `reserve`, `control`, `edit_system`, `edit_policy`, `loan_self`,
   `loan_any`) to user/group/everyone; policies attach per LogicalSystem and
-  per **SystemPool** (ad-hoc group of systems with its own policy composed
-  into the effective policy, as in Beaker).
-- **AuditLog** — actor principal, client class (`cli` | `mcp` | `http` |
-  `internal-worker`), action, target, diff summary. Written for every
-  mutation, including worker actions.
+  per **SystemPool** (ad-hoc group of systems whose policy unions into the
+  effective policy — a deliberate Bunson choice; see api-and-agents.md).
+- **AuditLog** — actor principal, client class from the canonical
+  enumeration `cli` | `mcp` | `http` | `internal-worker` | `agent-system`,
+  action, target, diff summary. Written for every mutation, including
+  worker and agent-system calls. Other documents reference this list;
+  they do not re-enumerate it.
 
 ## Execution plumbing
 
