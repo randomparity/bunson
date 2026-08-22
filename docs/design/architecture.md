@@ -92,8 +92,12 @@ description shaped so hmc-mcp's mutation guard recognizes it:
 `[hmc-mcp owner:bunson created:YYYY-MM-DD] bunson:<job-id>:<principal>`.
 The leading token parses under hmc-mcp's ownership regex, so other
 hmc-mcp-based automation sharing the HMC treats Bunson-owned LPARs as
-foreign-owned and refuses to mutate them; the trailing Bunson-specific
-fields carry job/principal for audit and reconciliation.
+foreign-owned and refuses destructive and adapter-assignment mutations
+(delete, rename, description overwrite, decommission, SR-IOV/vNIC/dedicated-
+slot paths). Scope limit: upstream hmc-mcp does not guard DLPAR resource
+changes (`hmc_dlpar_proc`/`hmc_dlpar_mem`) — those remain advisory-only on a
+shared HMC, flagged upstream alongside the facade gap. The trailing
+Bunson-specific fields carry job/principal for audit and reconciliation.
 
 Mechanics: `create_and_stamp_lpar` writes only the bare
 `[hmc-mcp owner:…]` token; Bunson appends its `bunson:<job-id>:<principal>`

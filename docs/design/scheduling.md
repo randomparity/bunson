@@ -63,16 +63,20 @@ provisioning (capacity races between scheduler decision and HMC state are
 closed by the provider check + provisioning retry).
 
 **Reservation handover for pooled systems.** Release-to-pool revokes the
-system's agent credential, so no released tenant retains API-authorized
-access to the machine. Matching a pooled persistent LPAR (or a released x86
-machine) to a new recipe then triggers a handover step before `ready`: the
-agent presents a freshly minted, single-use per-reservation handover token
-(delivered only after release completes) and exchanges it for a new
-system-bound credential, then re-fetches the new principal's per-reservation
+system's agent credential and rewrites the system's own AccessPolicy to the
+pool-marker state (creator grants dropped; pool policy governs via D9), so
+no released tenant retains API-authorized access to the machine. Matching a
+pooled persistent LPAR (or a released x86 machine) to a new recipe then
+triggers a handover step before `ready`: immediately before credential
+revocation, the executor pushes a freshly minted, single-use per-reservation
+handover token to the agent over its still-valid pre-release credential;
+after release completes, the agent exchanges that token for a new
+system-bound credential and re-fetches the new principal's per-reservation
 SSH keys and seed data from Bunson's asset endpoint and applies them
-locally. A failed, refused, or unreachable handover falls back to full
-reprovisioning. This is what makes persistent reuse compatible with
-runner-mode SSH access without leaking one tenant's secrets to the next.
+locally. A token never delivered, or a failed, refused, or unreachable
+handover, falls back to full reprovisioning. This is what makes persistent
+reuse compatible with runner-mode SSH access without leaking one tenant's
+secrets — or access — to the next.
 
 ## Multi-host RecipeSets
 
