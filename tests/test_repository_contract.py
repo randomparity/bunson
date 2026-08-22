@@ -1,3 +1,4 @@
+import ast
 import importlib
 import pathlib
 import re
@@ -10,6 +11,9 @@ import pytest
 
 ROOT = pathlib.Path(__file__).parents[1]
 PRODUCTION_SYNC_COUNT = 2
+POSTGRES_IMAGE = (
+    "postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73"
+)
 PYTHON_PINS = {
     "fastapi": "0.141.1",
     "sqlalchemy": "2.0.52",
@@ -45,6 +49,41 @@ def dependency_map(config: dict[str, Any]) -> dict[str, str]:
         re.split(r"[\[<>=!~; ]", requirement, maxsplit=1)[0].lower(): requirement
         for requirement in dependencies
     }
+
+
+def postgres_service_image(workflow: str) -> str:
+    service = re.search(r"(?m)^      postgres:\n(?P<body>(?:^ {8,}.*\n?)*)", workflow)
+    assert service is not None, "workflow must define the postgres service"
+    images = re.findall(r"(?m)^        image: (\S+)$", service.group("body"))
+    assert len(images) == 1, "postgres service must define exactly one image"
+    return images[0]
+
+
+def postgres_fixture_image(conftest: str) -> str:
+    tree = ast.parse(conftest)
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "PostgresContainer"
+    ]
+    assert len(calls) == 1, "fixture must make exactly one PostgresContainer call"
+    call = calls[0]
+    assert len(call.args) == 1 and not call.keywords, "PostgresContainer needs one image argument"
+    image = call.args[0]
+    assert isinstance(image, ast.Constant) and isinstance(image.value, str), (
+        "PostgresContainer image must be a string literal"
+    )
+    return image.value
+
+
+def assert_postgres_image_contract(workflow: str, conftest: str) -> None:
+    workflow_image = postgres_service_image(workflow)
+    fixture_image = postgres_fixture_image(conftest)
+    assert workflow_image == fixture_image, "CI and Testcontainers PostgreSQL images must match"
+    assert workflow_image == POSTGRES_IMAGE
+    assert re.fullmatch(r"postgres:17-alpine@sha256:[0-9a-f]{64}", workflow_image)
 
 
 def test_python_package_contract() -> None:
@@ -188,12 +227,46 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
 
 def test_ci_uses_postgres_service_database() -> None:
     workflow = read_required(".github/workflows/verify.yml")
+    conftest = read_required("tests/conftest.py")
     assert "services:" in workflow
     assert "postgres:" in workflow
-    assert "image: postgres:17-alpine" in workflow
+    assert_postgres_image_contract(workflow, conftest)
     assert "pg_isready" in workflow
     assert "TEST_DATABASE_URL:" in workflow
     assert "postgresql+psycopg://" in workflow
+
+
+@pytest.mark.parametrize(
+    ("workflow", "conftest"),
+    [
+        ("jobs:\n  verify:\n    services:\n      redis:\n        image: redis:8\n", ""),
+        (
+            "services:\n      postgres:\n        image: postgres:17-alpine\n"
+            "        image: postgres:17-alpine\n",
+            "PostgresContainer('postgres:17-alpine')\n",
+        ),
+        ("      postgres:\n        image: postgres:17-alpine\n", "value = 1\n"),
+        (
+            "      postgres:\n        image: postgres:17-alpine\n",
+            "PostgresContainer('one')\nPostgresContainer('two')\n",
+        ),
+        (
+            "      postgres:\n        image: postgres:17-alpine\n",
+            "PostgresContainer(POSTGRES_IMAGE)\n",
+        ),
+        (
+            f"      postgres:\n        image: {POSTGRES_IMAGE}\n",
+            "PostgresContainer('postgres:17-alpine@sha256:" + "0" * 64 + "')\n",
+        ),
+        (
+            "      postgres:\n        image: postgres:17-alpine\n",
+            "PostgresContainer('postgres:17-alpine')\n",
+        ),
+    ],
+)
+def test_postgres_image_contract_rejects_drift(workflow: str, conftest: str) -> None:
+    with pytest.raises(AssertionError):
+        assert_postgres_image_contract(workflow, conftest)
 
 
 def test_secret_gate_rejects_detected_secret(tmp_path: pathlib.Path) -> None:
