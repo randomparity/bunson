@@ -70,7 +70,7 @@ def postgres_service_image(workflow: str) -> str:
         key = match.group(2)
         value = match.group(3)
         path = [path_by_indent[level] for level in sorted(path_by_indent)] + [key]
-        if path[0] == "jobs" and path[-3:] == ["services", "postgres", "image"]:
+        if path == ["jobs", "verify", "services", "postgres", "image"]:
             assert value is not None, "postgres service image must be a scalar"
             images.append(value)
         path_by_indent[indent] = key
@@ -80,6 +80,17 @@ def postgres_service_image(workflow: str) -> str:
 
 def postgres_fixture_image(conftest: str) -> str:
     tree = ast.parse(conftest)
+    imports = [
+        alias
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom) and node.module == "testcontainers.community.postgres"
+        for alias in node.names
+        if alias.name == "PostgresContainer"
+    ]
+    if imports:
+        assert len(imports) == 1 and imports[0].asname is None, (
+            "module must import PostgresContainer exactly once without an alias"
+        )
     fixtures = [
         node
         for node in tree.body
@@ -307,6 +318,28 @@ def test_ci_uses_postgres_service_database() -> None:
             "    with PostgresContainer('two'):\n"
             "        pass\n",
             "exactly one PostgresContainer call",
+        ),
+        (
+            "jobs:\n"
+            "  decoy:\n"
+            "    services:\n"
+            "      postgres:\n"
+            f"        image: {POSTGRES_IMAGE}\n"
+            "  verify:\n"
+            "    services:\n"
+            "      postgres: {image: postgres:17-alpine}\n",
+            VALID_CONFTEST_SNIPPET,
+            "postgres service must define exactly one image",
+        ),
+        (
+            VALID_WORKFLOW_SNIPPET,
+            "from testcontainers.community.postgres import PostgresContainer\n"
+            "from testcontainers.community.postgres import PostgresContainer as ActualContainer\n"
+            "@pytest.fixture\ndef postgres_url():\n"
+            "    with ActualContainer('postgres:17-alpine'):\n        pass\n"
+            "    return\n"
+            f"    with PostgresContainer('{POSTGRES_IMAGE}'):\n        pass\n",
+            "import PostgresContainer exactly once without an alias",
         ),
         (
             VALID_WORKFLOW_SNIPPET,
