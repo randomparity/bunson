@@ -103,8 +103,10 @@ Mechanics: `create_and_stamp_lpar` writes only the bare
 `[hmc-mcp owner:…]` token; Bunson appends its `bunson:<job-id>:<principal>`
 suffix in a second write via hmc-mcp's `set_lpar_description` (module path
 pinned in M0), constrained to the HMC's printable-ASCII, no-record-delimiter
-description rules. The reconciler treats any description carrying this stamp
-as Bunson-owned; descriptions carrying a foreign `[hmc-mcp owner:…]` token
+description rules. The reconciler treats any description carrying the
+`[hmc-mcp owner:bunson …]` token — with or without the appended suffix — as
+Bunson-owned (a bare token means stamping was interrupted; the startup sweep
+completes it); descriptions carrying a foreign `[hmc-mcp owner:…]` token
 are imported as `foreign` (tracked, not schedulable, never mutated);
 unstamped unknown LPARs are tracked as `foreign` until claimed by an admin.
 

@@ -107,10 +107,10 @@ Beaker's hierarchy, trimmed:
   and per **Backend** (carries only the `provision` grant — the
   authorization for creating systems on that backend's capacity).
 - **AuditLog** — actor principal, client class from the canonical
-  enumeration `cli` | `mcp` | `http` | `internal-worker` | `agent-system`,
-  action, target, diff summary. Written for every mutation, including
-  worker and agent-system calls. Other documents reference this list;
-  they do not re-enumerate it.
+  enumeration `cli` | `mcp` | `http` | `internal-worker` | `agent-system` |
+  `local-admin`, action, target, diff summary. Written for every mutation,
+  including worker, agent-system, and break-glass calls. Other documents
+  reference this list; they do not re-enumerate it.
 
 ## Execution plumbing
 

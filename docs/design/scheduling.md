@@ -40,10 +40,12 @@ A system is a candidate for `spec` iff all hold:
 Candidate sets refresh on any event that can change candidacy, each
 dirty-flagging the affected pending requests: reconciler capacity changes
 (the CEC's and neighbors' requests), access-policy or pool-policy edits,
-loan grants/releases, system status flips (manual/broken), and image
-registrations (requests matching that arch/method). Regardless of cached
-candidacy, placement re-validates effective policy at match time — a stale
-candidate set can narrow scheduling but never authorize an ineligible match.
+loan grants/releases, system status flips (manual/broken), image
+registrations (requests matching that arch/method), and newly registered
+systems/backends entering inventory (reverse-matched against pending
+requests). Regardless of cached candidacy, placement re-validates effective
+policy at match time — a stale candidate set can narrow scheduling but never
+authorize an ineligible match.
 
 ## Placement selection
 
@@ -79,6 +81,12 @@ no released tenant retains access indefinitely. A token never delivered
 handover, falls back to full reprovisioning. This is what makes persistent
 reuse compatible with runner-mode SSH access without leaking one tenant's
 secrets — or access — to the next.
+
+Trust boundary: credential-clean reuse assumes the reserved system's OS and
+agent were not compromised during the previous reservation — a rooted OS
+invalidates any handover. Pools can set `reuse: reprovision-always` to
+skip handover entirely; any compromise suspicion routes to the
+reprovisioning fallback.
 
 ## Multi-host RecipeSets
 
