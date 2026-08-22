@@ -168,11 +168,14 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
     assert buildx in workflow
     assert workflow.index(qemu) < workflow.index(buildx) < workflow.index("run: just verify")
     buildx_step = workflow[workflow.index(buildx) :].split("      - uses:", maxsplit=1)[0]
-    assert "version: v0.36.1" in buildx_step
-    assert (
-        "image=moby/buildkit:v0.32.2@"
-        "sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8"
-    ) in buildx_step
+    assert buildx_step == (
+        f"{buildx}\n"
+        "        with:\n"
+        "          version: v0.36.1\n"
+        "          driver-opts: >-\n"
+        "            image=moby/buildkit:v0.32.2@"
+        "sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8\n"
+    )
     assert (
         "image: docker.io/tonistiigi/binfmt@"
         "sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0"
