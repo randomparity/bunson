@@ -41,12 +41,13 @@
 - Being an IPAM system of record. Where NetBox covers a zone, NetBox owns
   prefixes, allocations and DNS names; Bunson holds a cache and asks for
   addresses. Bunson never runs DNS.
-
-One thing below is an invariant rather than a scope note: **untrusted test code
-never executes on the control-plane host**, in MVP or after it. Runner-mode tmt
-runs only on registered runner hosts ([security.md](security.md)).
 - Firmware update orchestration (hmc-mcp can do it; not exposed in MVP).
 - Beaker compatibility (XML-RPC, beah, task RPMs, `bkr` CLI).
+
+One related rule is an invariant rather than a scope note, so it does not relax
+after MVP: **untrusted test code never executes on the control-plane host**.
+Runner-mode tmt runs only on registered runner hosts
+([security.md](security.md)).
 
 ## Terminology
 
@@ -71,7 +72,7 @@ runs only on registered runner hosts ([security.md](security.md)).
 
 ## Settled decisions
 
-D1–D9 are frozen pre-ADR decisions, retained by number because nineteen places in
+D1–D9 are frozen pre-ADR decisions, retained by number because more than twenty places in
 these documents reference them. **Every decision from here forward is an ADR** under
 [`docs/adr/`](../adr/); this table is its index, and the `Record` column links the
 records that elaborate or amend a row. An ADR can retire a decision with a

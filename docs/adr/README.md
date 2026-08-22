@@ -25,6 +25,6 @@ the reader's job, which is why records land in the diff.
 ## Relationship to the D-numbered decisions
 
 `docs/design/overview.md` carries a table of settled decisions D1–D9 that predate this
-directory. Those stay frozen at their numbers — nineteen places across the design docs
+directory. Those stay frozen at their numbers — more than twenty places across the design docs
 reference them — and the table's `Record` column links here for everything decided
 since. New decisions are ADRs, not new D-numbers.
