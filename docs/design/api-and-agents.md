@@ -42,6 +42,11 @@ a test requirement, not an aspiration.
   from claims. `kind` (`human`/`agent`) is metadata for audit only.
 - Long-lived automation: refresh-token or token-exchange endpoint
   (`/auth/token`) scoped to Bunson audiences; no Bunson-minted passwords.
+- **Every bearer credential Bunson issues is stored as a hash verifier only** —
+  enrollment tokens, agent system-bound credentials, handover tokens, and the
+  break-glass secret alike. There is no endpoint at any privilege level that
+  returns one; a lost token is re-issued, never recovered
+  ([security.md](security.md)).
 - Break-glass local admin for IdP-outage recovery: install generates a
   single-use secret printed once to the operator; the server stores only a
   hash verifier (never plaintext), which first-use validation checks. First

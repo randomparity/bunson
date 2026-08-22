@@ -41,6 +41,10 @@
 - Being an IPAM system of record. Where NetBox covers a zone, NetBox owns
   prefixes, allocations and DNS names; Bunson holds a cache and asks for
   addresses. Bunson never runs DNS.
+
+One thing below is an invariant rather than a scope note: **untrusted test code
+never executes on the control-plane host**, in MVP or after it. Runner-mode tmt
+runs only on registered runner hosts ([security.md](security.md)).
 - Firmware update orchestration (hmc-mcp can do it; not exposed in MVP).
 - Beaker compatibility (XML-RPC, beah, task RPMs, `bkr` CLI).
 
@@ -63,6 +67,7 @@
 | IPAM | IP address management. Bunson delegates it per zone via an `IpamProvider` |
 | NetBox | The org's IPAM system of record; authoritative for prefixes, allocations and DNS names where it covers a zone |
 | Prefix | A CIDR block on a `Network`, the unit addresses are allocated from |
+| Runner host | Registered machine that executes runner-mode tmt containers; never the control-plane host |
 
 ## Settled decisions
 

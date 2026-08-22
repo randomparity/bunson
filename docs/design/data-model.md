@@ -32,11 +32,14 @@ indicative; entities and relationships normative.
   - `kind=lpar`: `cec_id`, `hmc_uuid`, `lifecycle_policy`
     (`ephemeral` | `persistent`), `ownership_token` (NULL ⇒ foreign),
     current CPU/MEM (min/desired/max), state.
-  - `kind=physical` (x86): `backend_id`, MAC(s), IPMI address/credentials ref,
-    `arch` (x86_64/aarch64).
+  - `kind=physical` (x86): `backend_id`, MAC(s), `ipmi_address`,
+    `ipmi_secret_id` (FK to **Secret**), `arch` (x86_64/aarch64),
+    boot firmware (`bios` | `uefi`, recorded at registration).
   - Common: `fqdn`, `zone_id` (site derived), `arch`, `status` (`automated` | `manual` |
     `broken` | `removed`, Beaker-compatible), `scheduler_status`
-    (`idle` | `pending` | `reserved`), `location`/notes (manual-only fields).
+    (`idle` | `pending` | `reserved`), `location`/notes (manual-only fields),
+    `agent_version` / `agent_protocol_version` / `agent_last_seen` (agent-reported;
+    the protocol version is what the minimum-supported check reads).
 - **NicPort** — logical network view used for matching: for SR-IOV a
   `SriovPort` + VLAN range; for virtual NICs a vswitch/VLAN listing per CEC.
   Carries `network_id`, so VLAN matching resolves through a zone's `Network`
@@ -149,6 +152,22 @@ Beaker's hierarchy, trimmed:
 
 ## Execution plumbing
 
+- **Secret** — encrypted credential at rest: `kind` (`hmc` | `ipmi` | `nim` |
+  `netbox` | `oidc_client` | `runner_ssh`), `scope_kind`/`scope_id`, `ciphertext`,
+  `nonce`, `key_version`, `created_at`, `rotated_at`. There is no plaintext column
+  at any point ([security.md](security.md)).
+- **CredentialVerifier** — bearer credentials Bunson issues but never stores:
+  enrollment tokens, agent system-bound credentials, handover tokens, the
+  break-glass secret. `verifier_hash`, `algo`, `scope`, `expires_at`,
+  `single_use`, `consumed_at`. Deliberately a separate entity from `Secret` so
+  that "cannot be decrypted" is structural rather than conventional.
+- **RunnerHost** — registered execution host for runner-mode tmt: `fqdn`,
+  `zones_reachable` (many-to-many — one runner may serve several zones),
+  `concurrency_cap`, `state` (`enabled` | `draining` | `disabled` |
+  `unreachable`), container runtime info, `last_heartbeat`.
+- **RunnerLease** — `runner_host_id`, `recipe_id`, `acquired_at`, `expires_at`.
+  A partial unique index enforces the cap; the executor acquires with
+  `SELECT ... FOR UPDATE SKIP LOCKED` like every other queue.
 - **Command** — async command queue row (power/boot/console actions):
   system, action, payload, status, quiescent period, delay_until. Executor
   serializes per system.
@@ -175,4 +194,5 @@ Mirroring Beaker where operators expect it: `SystemStatus`
 
 Bunson-specific: `ZoneKind` (dedicated/shared), `AddressingMode`
 (pool/external_dhcp/netbox), `AllocationState`
-(leased/bound/releasing/orphaned).
+(leased/bound/releasing/orphaned), `SecretKind`, `RunnerState`
+(enabled/draining/disabled/unreachable).

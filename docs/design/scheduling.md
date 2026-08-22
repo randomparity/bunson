@@ -110,15 +110,11 @@ reprovisioning. This is what makes persistent reuse compatible with
 runner-mode SSH access without leaking one tenant's secrets — or access —
 to the next.
 
-Trust boundary: credential-clean reuse assumes the reserved system's OS and
-agent were not compromised during the previous reservation. A tenant with
-root can exfiltrate the agent's system-bound credential and use it to collect
-a future handover exchange on this same system; credentials are worthless on
-any other system, every such exchange is audit-logged, and the exposure is
-bounded by the idle window — but it is not preventable without hardware
-attestation, which is out of scope for MVP. Pools serving mutually distrustful
-tenants should set `reuse_policy: reprovision-always` to skip handover
-entirely; any compromise suspicion routes to the reprovisioning fallback.
+Trust boundary: credential-clean reuse assumes the previous tenant did not
+compromise the system's OS or agent, which is not enforceable without hardware
+attestation. That boundary, its bounded exposure, and the
+`reuse_policy: reprovision-always` escape for pools serving mutually distrustful
+tenants are stated normatively in [security.md](security.md).
 
 ## Multi-host RecipeSets
 

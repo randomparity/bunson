@@ -9,10 +9,15 @@
     MCP server ────┤──►  bunson-api (FastAPI, single process)
     curl/CI ───────┘          │
                               │ SQLAlchemy 2 (asyncpg)
-                        Postgres
-                              ▲
+                        Postgres  ── SecretStore (AES-GCM columns,
+                              ▲        operator-supplied key)
+                              │
               in-process asyncio workers (lifespan-managed):
-               reconciler · scheduler · provisioner · executor · watchdog
+               reconciler · scheduler · provisioner · executor · watchdog · gc
+                              │
+                              ├──►  runner hosts (registered, per-zone)
+                              │      tmt containers ── SSH ──► reserved systems
+                              │      no route to HMC / IPMI / Postgres
                               │
               BackendProvider (protocol)
                ├── HmcProvider      → hmc_mcp.api → HMC REST (+SSH fallback)
@@ -56,8 +61,9 @@ crash-recovery is "re-read the table".
 | **reconciler** | Per-backend inventory sync. HMC: pull CECs, LPARs, CPU/MEM capacity, SR-IOV adapters/ports, VIOS storage; diff into inventory tables (see D6). x86: verify heartbeat/IPMI reachability of statically registered machines |
 | **scheduler** | Match pending requests/recipes against available capacity ([scheduling.md](scheduling.md)); on match, create `provisioning_job`s |
 | **provisioner** | Drive `BackendProvider.provision/install/deprovision` state machines ([provisioning.md](provisioning.md)) |
-| **executor** | Run the async command queue: power actions, boot config, tmt launches; per-system serialization and quiescent periods (pattern taken from Beaker's beaker-provision) |
-| **watchdog** | Expiry of reservations, recipe timeouts, stuck-install detection |
+| **executor** | Run the async command queue: power actions, boot config, tmt launches; per-system serialization and quiescent periods (pattern taken from Beaker's beaker-provision). Leases runner slots before dispatching a runner-mode recipe |
+| **watchdog** | Expiry of reservations, recipe timeouts, stuck-install detection, runner-queue maximum wait, agent-credential idle-window revocation |
+| **gc** | Reclamation: orphaned address leases whose job died without compensating ([networking.md](networking.md)), plus retention sweeps once retention classes are defined. Nothing else in the system owns deletion |
 
 ### BackendProvider protocol
 
@@ -259,9 +265,15 @@ hardware.
   recorded in backend config; without one of these, netboot never starts.
 - Reverse reachability: networks hosting provisioned/installing systems must
   route to bunson-api's HTTPS endpoint (asset serving, agent enrollment and
-  callbacks), and runner-mode tests require SSH from the runner host to
-  reserved systems. Firewalling these surfaces only as opaque install
-  timeouts — the hardest failure class to diagnose.
+  callbacks). Firewalling these surfaces only as opaque install timeouts — the
+  hardest failure class to diagnose.
+- At least one runner host per zone whose recipes use runner mode: a container
+  runtime, SSH reach to reserved systems in that zone, HTTPS reach to
+  bunson-api — and deliberately **no** route to the HMC, IPMI networks, or
+  Postgres ([security.md](security.md)).
+- Per-zone reachability from bunson-api to that zone's IPAM provider (NetBox)
+  and, for NIM images, to the NIM master over SSH.
+- A secret-store key supplied to the process at start, outside the database.
 - x86 boot firmware: BIOS machines netboot via PXE/TFTP; UEFI machines need
   UEFI-HTTP-boot or TFTP-capable firmware — recorded per machine at
   registration (see provisioning.md, x86).

@@ -18,6 +18,7 @@ not just hands out statically existing machines.
 | [provisioning.md](provisioning.md) | Provisioning pipelines (PowerVM/HMC, NIM, ISO, x86 IPMI+PXE), power, deprovisioning |
 | [api-and-agents.md](api-and-agents.md) | REST API principles, authn/z, human/agent parity, CLI & MCP |
 | [networking.md](networking.md) | Zones, addressing modes, IPAM providers, DNS, boot networks, coexistence |
+| [security.md](security.md) | Trust boundaries, secrets at rest, runner isolation, artifact integrity |
 | [milestones.md](milestones.md) | M0 → MVP milestone plan |
 | [../adr/](../adr/) | Architecture Decision Records — every decision settled after D9, with its rationale and rejected alternatives |
 
