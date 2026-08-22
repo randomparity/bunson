@@ -11,6 +11,23 @@ a test requirement, not an aspiration.
 
 - OpenAPI-first: FastAPI generates the schema; schema is the contract used by
   client generation and MCP coverage checks.
+- **Versioning**: path prefix `/api/v1`. Within a version, changes are
+  additive only — new endpoints, new optional fields, new enum members are
+  permitted; removing or renaming anything, tightening validation, or changing
+  a field's meaning is not. Retiring a surface means a new version, with
+  `Deprecation` and `Sunset` headers on the old one and a stated support
+  window. Generated clients and MCP tool schemas pin a version, and the
+  agent-parity matrix runs per version.
+- **Identifiers**: every resource ID is an opaque, server-assigned UUIDv7.
+  Natural keys — `hmc_uuid`, `fqdn`, MAC, LPAR name — are filterable attributes,
+  never path segments. Clients do not construct URLs; they follow the ones the
+  API returns.
+- **Idempotency**: mutating POSTs that consume real resources — `/requests`,
+  `/jobs`, reservations, power actions — accept an `Idempotency-Key` header.
+  The server persists key → (request fingerprint, response) for a TTL, replays
+  the stored response on a repeat, and returns 409 when the same key arrives
+  with a different fingerprint. Without this an agent retrying `POST /requests`
+  after a gateway timeout provisions hardware twice.
 - JSON only; no legacy XML-RPC.
 - Collections: uniform pagination (`?limit`/`?offset`), structured filtering
   (`?q=` Lucene-style as Beaker, or explicit field filters — pick explicit
@@ -26,7 +43,9 @@ a test requirement, not an aspiration.
   | `/requests` | create (SystemSpec), get, cancel, list — dynamic provisioning entry point |
   | `/jobs` `/jobs/{id}/recipesets` `/recipes` `/recipes/{id}/results` | job model |
   | `/recipes/{id}/watchdog` | extend |
-  | `/logs` | log upload (agent) + serving |
+  | `/logs/{log_id}` | log upload (agent) + serving; `log_id` is opaque and resolution is server-side |
+  | `/zones`, `/networks`, `/networks/{id}/allocations` | zone and address inventory |
+  | `/runners` | runner host registration, enable/drain/disable |
   | `/images`, `/pools`, `/sites`, `/backends`, `/users`, `/groups` | admin |
   | `/whoami`, `/auth/token` | identity introspection, token exchange |
 
@@ -90,8 +109,13 @@ a test requirement, not an aspiration.
 3. **Audit**: every mutation records actor + client class from the canonical
    enumeration in data-model.md, so "what did the agent do" is answerable.
 4. **Machine-readable everything**: no HTML-scraping surfaces, structured
-   errors, stable IDs; blocking states (quota, no-candidate) return the
-   blocker report from scheduling.md.
+   errors, opaque UUIDv7 IDs; blocking states (quota, no-candidate,
+   queued-for-runner) return the blocker report from scheduling.md.
+5. **Version negotiation**: agents declare a protocol version and the server
+   declares a minimum supported one, with handover and reprovision as the
+   upgrade points ([security.md](security.md)). This is distinct from the REST
+   API version: a REST client can be redeployed, an agent baked into install
+   media cannot.
 
 ## MCP server
 

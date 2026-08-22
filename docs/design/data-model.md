@@ -106,7 +106,12 @@ Conflict resolution is therefore structural, not procedural.
 
 Beaker's hierarchy, trimmed:
 
-- **Job** — owner principal, retention policy, product/tag, overall result.
+- **Job** — owner principal, `retention_class` (FK to **RetentionClass**),
+  product/tag, overall result.
+- **RetentionClass** — named policy: `name`, `results_ttl`, `logs_ttl`,
+  `artifacts_ttl`, `is_default`. Swept by the `gc` worker; `AuditLog` and
+  `InventoryEvent` have independent floors and are not governed by it
+  ([operations.md](operations.md)).
 - **RecipeSet** — group of recipes that must be scheduled together
   (multi-host); rolls up status; abort semantics propagate to siblings —
   including host-loss mid-run (see provisioning.md failure handling).
@@ -119,9 +124,12 @@ Beaker's hierarchy, trimmed:
   in git (D1). No task repo server-side.
 - **Watchdog** — per running recipe: deadline, extension records.
 - **Result tree** — RecipeResult → TaskResult (tmt test) → individual Result
-  rows with outcome (`pass/fail/info/warn/error`) + log references. Logs are
-  streamed by the agent/runner to object storage or the API's log endpoint
-  (MVP: local filesystem path + served URL).
+  rows with outcome (`pass/fail/info/warn/error`) + **LogRef**s.
+- **LogRef** — `log_id` (opaque UUID), `owner_kind`/`owner_id`, `backend`
+  (`fs` | `object`), `locator` (internal, never client-visible), `size`,
+  `content_type`, `expires_at`. Clients see only `/logs/{log_id}`; where the
+  bytes live is resolved server-side, so the MVP filesystem backend becomes
+  object storage later with no schema or client change.
 
 ## Reservations & access
 
@@ -172,8 +180,16 @@ Beaker's hierarchy, trimmed:
   system, action, payload, status, quiescent period, delay_until. Executor
   serializes per system.
 - **ProvisioningJob** — provisioner state machine row: request/recipe,
-  placement, step list w/ per-step status + undo hint, deadlines,
-  ownership token.
+  placement, step list with per-step status, undo hint and
+  **`verification_predicate`** (the probe that answers "did this already take
+  effect?", read by crash and restore sweeps before re-driving), deadlines,
+  ownership token, `hmc_uuid` captured at create time (what makes an unstamped
+  LPAR recoverable — ADR 0002), `address_allocation_id`, and `epoch` to
+  distinguish a resumed generation after a restore.
+- **IdempotencyRecord** — `key`, `principal_id`, `endpoint`,
+  `request_fingerprint`, `response_status`, `response_body`, `created_at`,
+  `expires_at`; unique on (principal, endpoint, key). What stops a retried
+  `POST /requests` from provisioning hardware twice.
 - **Installation** — one OS-install attempt: image, method (`nim` | `iso`),
   rendered asset refs, started/finished, failure reason.
 - **Image** — registry entry: name, arch, variants:

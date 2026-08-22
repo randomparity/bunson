@@ -254,27 +254,7 @@ hardware.
 - Watchdog marks systems `broken` after repeated failed power/install attempts,
   with status_reason — same semantics as Beaker's automated→broken.
 
-## Deployment requirements (MVP)
+## Deployment requirements
 
-- One host running bunson-api; Postgres; network reachability to HMC(s) (TCP
-  443/12443 + SSH) and to lab management networks for IPMI/PXE.
-- TFTP root directory (can be a mounted share) reachable by lab networks.
-- DHCP for PXE networks: either the lab's existing DHCP sets
-  `next-server`/`filename` toward Bunson's TFTP root, or Bunson-managed
-  proxyDHCP (dnsmasq) on those segments — ownership is a per-site decision
-  recorded in backend config; without one of these, netboot never starts.
-- Reverse reachability: networks hosting provisioned/installing systems must
-  route to bunson-api's HTTPS endpoint (asset serving, agent enrollment and
-  callbacks). Firewalling these surfaces only as opaque install timeouts — the
-  hardest failure class to diagnose.
-- At least one runner host per zone whose recipes use runner mode: a container
-  runtime, SSH reach to reserved systems in that zone, HTTPS reach to
-  bunson-api — and deliberately **no** route to the HMC, IPMI networks, or
-  Postgres ([security.md](security.md)).
-- Per-zone reachability from bunson-api to that zone's IPAM provider (NetBox)
-  and, for NIM images, to the NIM master over SSH.
-- A secret-store key supplied to the process at start, outside the database.
-- x86 boot firmware: BIOS machines netboot via PXE/TFTP; UEFI machines need
-  UEFI-HTTP-boot or TFTP-capable firmware — recorded per machine at
-  registration (see provisioning.md, x86).
-- NIM master pre-configured with SPOT/lpp_source resources per supported image.
+Moved to [operations.md](operations.md), together with data lifecycle,
+recovery and observability.
