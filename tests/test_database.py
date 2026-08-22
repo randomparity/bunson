@@ -6,8 +6,10 @@ import bunson.database
 from bunson.database import Base, create_database_engine
 
 
-def test_base_exposes_empty_metadata() -> None:
-    assert Base.metadata.tables == {}
+def test_base_exposes_core_schema_metadata() -> None:
+    assert {"sites", "zones", "backends", "secrets", "credential_verifiers"} <= set(
+        Base.metadata.tables
+    )
 
 
 def test_database_factory_rejects_wrong_driver_before_allocation(
