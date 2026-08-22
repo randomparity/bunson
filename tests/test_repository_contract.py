@@ -165,11 +165,15 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
     qemu = "docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8  # v4.2.0"
     buildx = "docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c  # v4.2.0"
     assert qemu in workflow
-    assert buildx in workflow
+    assert workflow.count("docker/setup-buildx-action@") == 1
+    buildx_start = f"      - uses: {buildx}"
+    assert buildx_start in workflow
     assert workflow.index(qemu) < workflow.index(buildx) < workflow.index("run: just verify")
-    buildx_step = workflow[workflow.index(buildx) :].split("      - uses:", maxsplit=1)[0]
+    buildx_step = (
+        workflow[workflow.index(buildx_start) :].split("\n      - uses:", maxsplit=1)[0] + "\n"
+    )
     assert buildx_step == (
-        f"{buildx}\n"
+        f"{buildx_start}\n"
         "        with:\n"
         "          version: v0.36.1\n"
         "          driver-opts: >-\n"
