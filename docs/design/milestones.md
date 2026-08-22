@@ -47,10 +47,10 @@ implementing them as originally written would produce code that has to be torn o
 - **HmcProvider.reconcile** over `hmc_mcp.api`: CECs, LPARs, CPU/MEM capacity, SR-IOV
   adapters/ports, VIOS storage.
 - Ownership detection: stamp-or-UUID-correlation, re-stamp on interrupted stamp, bulk
-  per-CEC description reads (ADR 0002). **Blocked on hmc-mcp#374**, the question of
-  whether the LPAR description is readable over REST — it must be answered against
-  live hardware before this code is written, not after. The bulk read is
-  hmc-mcp#375.
+  per-CEC description reads (ADR 0002). Which transport serves the description is
+  `HmcProvider`'s choice and is settled by this milestone's own first run against a
+  real HMC; hmc-mcp#374 tracks the library's internal disagreement about it, and
+  #375 an upstream bulk read Bunson does not wait for.
 - HMC session strategy: one session per reconciler pass, per-backend semaphore,
   `verify_ssl=True`, explicit config construction (ADR 0004).
 - x86 static registration endpoint + IPMI reachability heartbeat.

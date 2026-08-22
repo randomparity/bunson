@@ -258,17 +258,19 @@ invocation — so the naive pass is one HMC login per LPAR per sweep, which does
 not survive a real lab. The reconciler instead issues one bulk
 `lssyscfg -r lpar -m <system> -F name,description` per CEC per pass and caches
 stamps in Postgres, re-verifying over SSH only immediately before a mutation.
-*Open upstream question (hmc-mcp#374):* one hmc-mcp code path reads a
-`description` field from the REST LPAR resource, while the docstring on its SSH
-reader states the field is not exposed over REST at all. (Its ADR 0011 does not
-itself claim REST cannot serve the field — it is *premised* on SSH-only access
-and accepts the per-LPAR SSH cost that follows, which is what the answer
-revises.) If the docstring is right, a
-reconciler built on the REST field sees `None` for every partition and
-classifies the whole estate as foreign — silently. If REST works, this SSH path
-collapses to a cheap bulk read. Either answer is workable; **M1 must not be
-built until it is settled against live hardware.** The bulk read itself is
-hmc-mcp#375.
+**Transport is provider-internal.** Which mechanism serves the description —
+the REST LPAR resource or `lssyscfg` over SSH — is `HmcProvider`'s choice and
+changes nothing outside it. The rule above is written against the token, not
+against a transport, and holds either way.
+
+Two upstream notes attach to that choice rather than to the design.
+hmc-mcp#374 records that the library disagrees with itself about whether REST
+serves the field: one code path reads it from the REST resource while the SSH
+reader's docstring says it is not exposed there. Whichever is true, Bunson's
+first reconciler run against a real HMC settles it, and M1's exit criterion is
+that run. And hmc-mcp#375 asks upstream for a bulk read because the per-LPAR
+helper opens a fresh SSH connection per call — Bunson does not wait for it, and
+issues one `lssyscfg -r lpar -m <system> -F name,description` per CEC itself.
 
 ## Failure model
 
