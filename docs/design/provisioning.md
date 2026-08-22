@@ -52,8 +52,10 @@ drives it, hmc-mcp supplies the HMC operations.
 
 - Ephemeral: quiesce → deactivate → `delete_lpar`; SR-IOV ports unassigned,
   vSCSI mappings removed first (undo hints collected during provision).
-- Persistent: power off, clear secrets/seed, stamp description back to pool
-  marker; optional `reprovision` release action.
+- Persistent: power off, clear secrets/seed, revoke the agent credential,
+  stamp description back to pool marker; optional `reprovision` release
+  action. Revocation is what makes the next tenant's handover safe (see
+  scheduling.md, Reservation handover).
 
 ### Power
 
@@ -63,13 +65,17 @@ polls verify effect. Quiescent period per system.
 ## x86 (X86Provider)
 
 1. Placement picks a registered physical machine matching static shape.
-2. PXE: write grub2/pxelinux config into managed TFTP root keyed by MAC;
-   the segment's DHCP or Bunson-managed proxyDHCP must point booting
-   machines at that TFTP root (ownership per backend config — see
-   architecture.md deployment requirements). Fetch kernel/initrd from the
-   Image's `pxe` variant; render kickstart/preseed/autoinstall from
-   template + system facts; serve over HTTPS (boot config points at
-   Bunson's asset endpoint).
+2. PXE: at placement, X86Provider downloads the Image's `pxe`-variant
+   kernel/initrd (and rootfs when stage 2 needs it) from the registry URLs
+   into the managed TFTP root, then writes the grub2/pxelinux config keyed
+   by MAC beside them; the segment's DHCP or Bunson-managed proxyDHCP must
+   point booting machines at that TFTP root (ownership per backend config —
+   see architecture.md deployment requirements). Firmware prerequisite:
+   BIOS machines boot via PXE/TFTP; UEFI machines use UEFI-HTTP-boot or
+   TFTP-capable firmware — recorded per machine at registration. Render
+   kickstart/preseed/autoinstall from template + system facts; serve the
+   installer answer files over HTTPS (boot config points at Bunson's asset
+   endpoint).
 3. Power: `ipmitool chassis bootdev pxe` + `power on` via command queue.
 4. Install completion: agent callback (same bunson-agent as ppc64le ISO path)
    or installed-marker file via the provisioning hook; then post-install
@@ -119,6 +125,7 @@ recipe deadlines and extends on request.
 
 | Failure | Action |
 |---|---|
+| Reserved system transitions to removed/broken while a recipe is active (host loss, CEC maintenance, foreign deletion) | executor aborts the recipe with outcome `aborted/system-loss`, fires RecipeSet sibling abort and releases siblings — no pass-by-absence |
 | Capacity race at provision | re-validate via `can_satisfy`, re-place once, else fail request back to scheduler |
 | Install timeout | fail step, collect console/log refs available, deprovision if ephemeral, mark attempt |
 | Agent never calls home | deadline → failed install, keep LPAR for debug window, then cleanup |

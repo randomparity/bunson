@@ -28,6 +28,10 @@ A system is a candidate for `spec` iff all hold:
    cores, available memory, unassigned SR-IOV ports with matching VLAN reach,
    free VIOS storage pool space, free dedicated PCIe slots. Candidate rows
    therefore point at either a LogicalSystem or a CEC+placement plan.
+   Authorization for CEC candidates uses the backend/pool-scoped `provision`
+   grant (see api-and-agents.md, Authorization) — creating a system consumes
+   CEC capacity, so it is gated like a reservation on that pool/backend, not
+   left to quota alone.
 5. **Install feasibility**: an Image exists for the requested arch with a
    method the backend supports (NIM or ISO on ppc64le; PXE on x86), and the
    site can serve it (NIM reachable from target network; ISO in HMC media
@@ -58,13 +62,17 @@ which is validated by `BackendProvider.can_satisfy` immediately before
 provisioning (capacity races between scheduler decision and HMC state are
 closed by the provider check + provisioning retry).
 
-**Reservation handover for pooled systems.** Matching a pooled persistent
-LPAR (or a released x86 machine) to a new recipe triggers a handover step
-before `ready`: the bunson-agent, still holding its system-bound credential,
-re-fetches the new principal's per-reservation SSH keys and seed data from
-Bunson's asset endpoint and applies them locally. Systems whose agent is
-unreachable at handover fall back to full reprovisioning. This is what makes
-persistent reuse compatible with runner-mode SSH access.
+**Reservation handover for pooled systems.** Release-to-pool revokes the
+system's agent credential, so no released tenant retains API-authorized
+access to the machine. Matching a pooled persistent LPAR (or a released x86
+machine) to a new recipe then triggers a handover step before `ready`: the
+agent presents a freshly minted, single-use per-reservation handover token
+(delivered only after release completes) and exchanges it for a new
+system-bound credential, then re-fetches the new principal's per-reservation
+SSH keys and seed data from Bunson's asset endpoint and applies them
+locally. A failed, refused, or unreachable handover falls back to full
+reprovisioning. This is what makes persistent reuse compatible with
+runner-mode SSH access without leaking one tenant's secrets to the next.
 
 ## Multi-host RecipeSets
 

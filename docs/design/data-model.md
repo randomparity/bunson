@@ -73,7 +73,8 @@ Beaker's hierarchy, trimmed:
 
 - **Job** — owner principal, retention policy, product/tag, overall result.
 - **RecipeSet** — group of recipes that must be scheduled together
-  (multi-host); rolls up status; abort semantics propagate to siblings.
+  (multi-host); rolls up status; abort semantics propagate to siblings —
+  including host-loss mid-run (see provisioning.md failure handling).
 - **Recipe** — one system's role: `system_spec` (SystemSpec), install spec
   (image + install method + kernel options), `role` (`client`/`server`/
   `standalone`), tmt plan pointer, timeout, reservation request

@@ -51,7 +51,16 @@ a test requirement, not an aspiration.
   system — settled decision **D9** (overview.md), including its stated
   security consequence. Loans and quotas still constrain scheduling
   independently of grants.
-- Permissions: `view`, `reserve`, `control` (power/console), `edit_system`,
+- **Dynamic provisioning authorization**: CEC/backend candidates (system
+  creation) are gated by a `provision` grant attached to SystemPools and
+  Backends — creating an LPAR consumes that pool/backend's capacity, so it
+  requires the same class of grant as reservation. A newly created
+  LogicalSystem is stamped with an initial AccessPolicy: its creator holds
+  `reserve`/`control`, admins hold `edit_policy`; no other principal has
+  rights until policy is edited or the system joins a pool (D9 union then
+  applies).
+- Permissions: `view`, `reserve`, `provision` (create systems on a
+  pool/backend), `control` (power/console), `edit_system`,
   `edit_policy`, `loan_self`, `loan_any`; admin role for backends/users/images.
 - Quotas (concurrent systems, reservation-hours) attach to principals/groups;
   enforcement at scheduling time.

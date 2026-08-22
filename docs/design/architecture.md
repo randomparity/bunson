@@ -130,4 +130,7 @@ unstamped unknown LPARs are tracked as `foreign` until claimed by an admin.
   callbacks), and runner-mode tests require SSH from the runner host to
   reserved systems. Firewalling these surfaces only as opaque install
   timeouts — the hardest failure class to diagnose.
+- x86 boot firmware: BIOS machines netboot via PXE/TFTP; UEFI machines need
+  UEFI-HTTP-boot or TFTP-capable firmware — recorded per machine at
+  registration (see provisioning.md, x86).
 - NIM master pre-configured with SPOT/lpp_source resources per supported image.
