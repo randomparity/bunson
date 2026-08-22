@@ -121,6 +121,15 @@ def test_container_verifier_builds_only_supported_targets() -> None:
     assert not re.search(r"pytest|just verify", verifier, re.IGNORECASE)
 
 
+def test_docker_context_is_allowlisted() -> None:
+    dockerignore = read_required(".dockerignore").splitlines()
+    assert dockerignore[0] == "**"
+    assert {"!Containerfile", "!pyproject.toml", "!uv.lock", "!README.md", "!src/**"} <= set(
+        dockerignore
+    )
+    assert not any(pattern.startswith("!.git") for pattern in dockerignore)
+
+
 @pytest.mark.parametrize("consumer", [".pre-commit-config.yaml", ".github/workflows/verify.yml"])
 def test_gate_consumer_invokes_only_shared_recipe(consumer: str) -> None:
     text = read_required(consumer)
@@ -158,6 +167,10 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
     assert qemu in workflow
     assert buildx in workflow
     assert workflow.index(qemu) < workflow.index(buildx) < workflow.index("run: just verify")
+    assert (
+        "image: docker.io/tonistiigi/binfmt@"
+        "sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0"
+    ) in workflow
 
 
 def test_ci_uses_postgres_service_database() -> None:
