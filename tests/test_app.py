@@ -51,6 +51,12 @@ class CancelledCleanupSupervisor(FailingSupervisor):
         raise asyncio.CancelledError
 
 
+class ShutdownFailingSupervisor(RecordingSupervisor):
+    async def stop(self) -> None:
+        self.events.append("stopped")
+        raise RuntimeError("shutdown failed")
+
+
 @pytest.mark.asyncio
 async def test_application_starts_before_health_and_stops_after_exit() -> None:
     supervisor = RecordingSupervisor()
@@ -108,3 +114,41 @@ async def test_cleanup_cancellation_preserves_startup_error() -> None:
     assert supervisor.stop_calls == 1
     assert supervisor.partially_started is False
     assert error.value.__notes__ == ["Supervisor cleanup also failed: "]
+
+
+@pytest.mark.asyncio
+async def test_shutdown_failure_preserves_lifespan_body_error() -> None:
+    supervisor = ShutdownFailingSupervisor()
+    app = create_app(supervisor)
+
+    with pytest.raises(ValueError, match="body failed") as error:
+        async with app.router.lifespan_context(app):
+            raise ValueError("body failed")
+
+    assert supervisor.events == ["started", "stopped"]
+    assert error.value.__notes__ == ["Supervisor cleanup also failed: shutdown failed"]
+
+
+@pytest.mark.asyncio
+async def test_shutdown_failure_preserves_lifespan_cancellation() -> None:
+    supervisor = ShutdownFailingSupervisor()
+    app = create_app(supervisor)
+
+    with pytest.raises(asyncio.CancelledError) as error:
+        async with app.router.lifespan_context(app):
+            raise asyncio.CancelledError
+
+    assert supervisor.events == ["started", "stopped"]
+    assert error.value.__notes__ == ["Supervisor cleanup also failed: shutdown failed"]
+
+
+@pytest.mark.asyncio
+async def test_shutdown_failure_propagates_without_lifespan_body_error() -> None:
+    supervisor = ShutdownFailingSupervisor()
+    app = create_app(supervisor)
+
+    with pytest.raises(RuntimeError, match="shutdown failed"):
+        async with app.router.lifespan_context(app):
+            pass
+
+    assert supervisor.events == ["started", "stopped"]

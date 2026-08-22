@@ -23,7 +23,13 @@ def create_app(supervisor: WorkerSupervisor | None = None) -> FastAPI:
 
         try:
             yield
-        finally:
+        except BaseException as lifespan_error:
+            try:
+                await worker_supervisor.stop()
+            except BaseException as cleanup_error:
+                lifespan_error.add_note(f"Supervisor cleanup also failed: {cleanup_error}")
+            raise
+        else:
             await worker_supervisor.stop()
 
     app = FastAPI(lifespan=lifespan)

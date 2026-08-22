@@ -116,6 +116,16 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
     assert "just verify" in readme
 
 
+def test_ci_uses_postgres_service_database() -> None:
+    workflow = read_required(".github/workflows/verify.yml")
+    assert "services:" in workflow
+    assert "postgres:" in workflow
+    assert "image: postgres:17-alpine" in workflow
+    assert "pg_isready" in workflow
+    assert "TEST_DATABASE_URL:" in workflow
+    assert "postgresql+psycopg://" in workflow
+
+
 def test_prek_fresh_checkout_commands_are_documented_and_hook_is_local() -> None:
     config = read_required(".pre-commit-config.yaml")
     readme = read_required("README.md")
