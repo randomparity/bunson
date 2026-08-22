@@ -8,8 +8,11 @@ drives it, hmc-mcp supplies the HMC operations.
 
 ### Creation + hardware configuration
 
-1. `create_lpar` — `create_and_stamp_lpar` (REST, SSH fallback on 406) with
-   ownership token stamped in the description.
+1. `create_lpar` — `create_and_stamp_lpar` (REST, SSH fallback on 406); its
+   ownership token covers only hmc-mcp's bare `[hmc-mcp owner:…]` form, so
+   a second `set_lpar_description` write appends Bunson's
+   `bunson:<job-id>:<principal>` suffix (see architecture.md, Ownership
+   stamping).
 2. CPU/MEM — set at create from placement plan; later changes via DLPAR
    (`hmc_dlpar_proc`/`hmc_dlpar_mem`) when RMC is active.
 3. Networking — per spec:

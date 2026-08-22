@@ -1,7 +1,7 @@
 # Milestones to MVP
 
 Each milestone ends in a demo-able state and lands on `main` with green CI.
-Milestone boundaries are also the points where the settled decisions (D1–D8)
+Milestone boundaries are also the points where the settled decisions (D1–D9)
 get exercised end-to-end.
 
 ## M0 — Skeleton & identity (week ~1–2)

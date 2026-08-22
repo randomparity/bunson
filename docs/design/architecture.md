@@ -65,15 +65,15 @@ class BackendProvider(Protocol):
     async def console_url(self, system: LogicalSystem) -> str | None: ...
 ```
 - **HmcProvider** wraps hmc-mcp directly (D4): `HMCClient`,
-  `create_and_stamp_lpar`, `hmc_dlpar_proc`/`hmc_dlpar_mem`, SR-IOV logical
-  port assignment, `map_storage`, `upload_iso`, `hmc_install_lpar_os`,
-  `power_lpar`, `wait_for_submitted_job`. Verified against the hmc-mcp
-  tree: the last five names are exported by `hmc_mcp.api`; DLPAR,
-  OS-install, and job-wait operations currently live in `server_*`/`jobs`
-  modules outside the documented facade — M0's pin records exact module
-  paths, and the facade gap is flagged upstream to hmc-mcp. Long-running
-  HMC jobs use hmc-mcp's polling (`wait_for_job`); Bunson wraps these as
-  cancellable tasks with its own deadlines recorded on `provisioning_job`.
+  `create_and_stamp_lpar`, SR-IOV logical port assignment
+  (`assign_sriov_logical_port`), `map_storage`, `upload_iso`, `power_lpar`
+  — these are exported by the `hmc_mcp.api` facade; `hmc_dlpar_proc`/
+  `hmc_dlpar_mem` (server_lpars.py), `hmc_install_lpar_os`
+  (server_vios.py), and `wait_for_submitted_job`/`wait_for_job` (jobs.py)
+  live outside it. M0 pins exact module paths for every import and flags
+  the facade gap upstream to hmc-mcp. Long-running HMC jobs use hmc-mcp's
+  polling (`wait_for_job`); Bunson wraps these as cancellable tasks with
+  its own deadlines recorded on `provisioning_job`.
 - **X86Provider** shells `ipmitool` for power/boot-device, writes
   pxelinux/grub configs plus kickstart/cloud-init assets into a managed
   TFTP root and serves preseed/autoinstall/kickstart over the API's HTTP
@@ -93,11 +93,16 @@ description shaped so hmc-mcp's mutation guard recognizes it:
 The leading token parses under hmc-mcp's ownership regex, so other
 hmc-mcp-based automation sharing the HMC treats Bunson-owned LPARs as
 foreign-owned and refuses to mutate them; the trailing Bunson-specific
-fields carry job/principal for audit and reconciliation. The reconciler
-treats any description carrying this stamp as Bunson-owned; descriptions
-carrying a foreign `[hmc-mcp owner:…]` token are imported as `foreign`
-(tracked, not schedulable, never mutated); unstamped unknown LPARs are
-tracked as `foreign` until claimed by an admin.
+fields carry job/principal for audit and reconciliation.
+
+Mechanics: `create_and_stamp_lpar` writes only the bare
+`[hmc-mcp owner:…]` token; Bunson appends its `bunson:<job-id>:<principal>`
+suffix in a second write via hmc-mcp's `set_lpar_description` (module path
+pinned in M0), constrained to the HMC's printable-ASCII, no-record-delimiter
+description rules. The reconciler treats any description carrying this stamp
+as Bunson-owned; descriptions carrying a foreign `[hmc-mcp owner:…]` token
+are imported as `foreign` (tracked, not schedulable, never mutated);
+unstamped unknown LPARs are tracked as `foreign` until claimed by an admin.
 
 ## Failure model
 
