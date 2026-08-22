@@ -19,14 +19,20 @@ drives it, hmc-mcp supplies the HMC operations.
    at any layer, so Bunson drives the resource-change document against
    `HMCClient.modify_logical_partition` itself until upstream extracts one
    (see architecture.md, BackendProvider protocol).
-3. Networking — per spec:
+3. Address acquisition — the zone's `IpamProvider` allocates an address on each
+   `Network` the spec's nics resolve to, creating the `AddressAllocation` row
+   before the address is used and recording its release as the step's undo hint
+   (networking.md). This happens before networking configuration because both
+   install paths need the address: NIM takes it as a job parameter, cloud-init
+   bakes it into the seed.
+4. Networking — per spec:
    - `virt_eth`: virtual Ethernet adapter on the CEC vswitch w/ VLAN tag;
    - `sriov`: SR-IOV logical port creation on the chosen physical port
      (`operations_pcie` assign; RMC-gated dynamic path) with VLAN; capacity
      check against `configured_vfs`.
-4. Storage — vSCSI mapping to VIOS volume/disk (`map_storage`) sized per spec;
+5. Storage — vSCSI mapping to VIOS volume/disk (`map_storage`) sized per spec;
    NPIV: create vFC adapter (fabric zoning itself out of scope for MVP).
-5. Dedicated PCIe — assign slot via `operations_pcie` dedicated-slot path.
+6. Dedicated PCIe — assign slot via `operations_pcie` dedicated-slot path.
 
 ### Install method A: NIM (D2)
 
@@ -91,7 +97,8 @@ unsupported-surface manifest and their export is an M4 prerequisite.
 ### Deprovisioning
 
 - Ephemeral: quiesce → deactivate → `delete_lpar`; SR-IOV ports unassigned,
-  vSCSI mappings removed first (undo hints collected during provision).
+  vSCSI mappings removed and address allocations released first (undo hints
+  collected during provision), Bunson-managed DNS records torn down.
 - Persistent: power off, clear secrets/seed, rewrite the system's
   AccessPolicy to the pool-marker state (creator grants dropped), stamp
   description back to pool marker; optional `reprovision` release action.
@@ -179,5 +186,7 @@ recipe deadlines and extends on request.
 | Power failure ×N | mark `broken` + status_reason (Beaker semantics) |
 | Bunson-created LPAR found carrying a bare or missing ownership stamp | correlate `hmc_uuid` against `ProvisioningJob`; re-stamp on match, quarantine as `foreign` with an InventoryEvent on no match — never leave it unschedulable and unreclaimed |
 | NIM preflight fails (master unreachable, SPOT/lpp_source missing) | fail the request at scheduling time with a blocker report; never create hardware for an install that cannot run |
+| Address allocation fails or the prefix is exhausted | fail the step, compensate any addresses already taken for this job, return the request to the scheduler with an exhaustion blocker; the pool's replenishment reverse-matches |
+| Address leased but the job died before binding it | orphan sweep reclaims the lease and records an InventoryEvent for the drift |
 | Foreign mutation of an unguarded operation (power, DLPAR, storage re-map, LPM) on a reserved system | reconciler raises an InventoryEvent and the executor treats it as the host-loss class above |
 | Non-terminal provisioning job found after restore-from-backup | quarantine the job, run a reconcile pass, then evaluate each step's verification predicate before re-driving anything |

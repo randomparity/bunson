@@ -33,8 +33,14 @@
   for PowerVM; a pre-enrollment install failure is diagnosed from HMC job
   status and reference codes alone — see provisioning.md, Diagnosis floor, and
   [ADR 0003](../adr/0003-no-console-capture-in-mvp.md).
-- Multi-lab geographic distribution beyond a `Site` grouping and per-site
-  backends.
+- Cross-zone placement of a single RecipeSet, and a geo-distributed control
+  plane. Zones *are* first-class in MVP and may span sites (see
+  [networking.md](networking.md)); what stays out of scope is one job spanning
+  zones, and running more than one Bunson instance against more than one
+  Postgres.
+- Being an IPAM system of record. Where NetBox covers a zone, NetBox owns
+  prefixes, allocations and DNS names; Bunson holds a cache and asks for
+  addresses. Bunson never runs DNS.
 - Firmware update orchestration (hmc-mcp can do it; not exposed in MVP).
 - Beaker compatibility (XML-RPC, beah, task RPMs, `bkr` CLI).
 
@@ -52,6 +58,11 @@
 | tmt / fmf | Test Management Tool / Flexible Metadata Format (tmt.readthedocs.io) |
 | Recipe | One system's share of a job: hardware spec + install spec + tmt plan |
 | Provider | Backend adapter implementing `BackendProvider` for one hardware family |
+| Zone | Unit of network and hardware heterogeneity: an L2 scope, an isolation boundary, a physical grouping, and a tenancy boundary at once. Sits under `Site` and may span sites |
+| Addressing mode | Per-zone choice of who owns IP allocation: `pool`, `external-dhcp`, or `netbox` |
+| IPAM | IP address management. Bunson delegates it per zone via an `IpamProvider` |
+| NetBox | The org's IPAM system of record; authoritative for prefixes, allocations and DNS names where it covers a zone |
+| Prefix | A CIDR block on a `Network`, the unit addresses are allocated from |
 
 ## Settled decisions
 

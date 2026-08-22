@@ -7,9 +7,15 @@ indicative; entities and relationships normative.
 
 ### Physical layer
 
-- **Site** — lab/location grouping (`name`, `timezone`, `contact`).
+- **Site** — organisational lab/location grouping (`name`, `timezone`, `contact`).
+- **Zone** — the unit of network and hardware heterogeneity and the primary scope
+  for backends, networks, runners and systems (`site_id`, `name`, `kind`:
+  `dedicated` | `shared`, `addressing_mode`: `pool` | `external_dhcp` | `netbox`,
+  IPAM provider config reference, `dns_domain`, boot-network ownership flag).
+  A site holds many zones; a zone may span sites. Normative definition in
+  [networking.md](networking.md).
 - **Backend** — registered provider instance (`kind`: `hmc` | `x86`,
-  `site_id`, config reference). One HMC = one Backend.
+  `zone_id`, config reference; site derived from the zone). One HMC = one Backend.
 - **Cec** (managed Power system) — `backend_id`, `hmc_uuid` (unique),
   `name`, `serial`, `model`, `state`, technical capacity fields:
   sockets/cores configured, shared-pool total/available proc units, memory
@@ -28,13 +34,34 @@ indicative; entities and relationships normative.
     current CPU/MEM (min/desired/max), state.
   - `kind=physical` (x86): `backend_id`, MAC(s), IPMI address/credentials ref,
     `arch` (x86_64/aarch64).
-  - Common: `fqdn`, `site_id`, `arch`, `status` (`automated` | `manual` |
+  - Common: `fqdn`, `zone_id` (site derived), `arch`, `status` (`automated` | `manual` |
     `broken` | `removed`, Beaker-compatible), `scheduler_status`
     (`idle` | `pending` | `reserved`), `location`/notes (manual-only fields).
 - **NicPort** — logical network view used for matching: for SR-IOV a
   `SriovPort` + VLAN range; for virtual NICs a vswitch/VLAN listing per CEC.
+  Carries `network_id`, so VLAN matching resolves through a zone's `Network`
+  rather than through a bare integer — the same VLAN ID means different things
+  in different zones.
 - **StoragePool** — VIOS volume groups / SSP per CEC (name, available GiB);
   x86: local disks per machine (**Disk**: model, size bytes, sector size).
+
+### Networking and addressing
+
+Normative definitions in [networking.md](networking.md); entities here.
+
+- **Network** — `zone_id`, `name`, `vlan_id`, `kind` (`provisioning` | `data` |
+  `management`), `dns_domain`, `mtu`. What a SystemSpec nic constraint resolves to.
+- **Prefix** — `network_id`, CIDR, `family` (v4 | v6), gateway, `ipam_source`
+  (`local` | `netbox`), external id.
+- **AddressPool** — `prefix_id`, allocatable ranges, exclusions. Present only in
+  `pool` addressing mode.
+- **AddressAllocation** — `prefix_id`, `address`, `logical_system_id`, `nic_ref`,
+  `provisioning_job_id`, `state` (`leased` | `bound` | `releasing` | `orphaned`),
+  `lease_expires_at`, `external_id`, `hostname`. This row is the undo hint for the
+  address-acquisition provisioning step and the target of the orphan sweep.
+- **DnsRecord** — `allocation_id`, name, type, `managed_by` (`bunson` | `external`).
+  The `managed_by` split is what stops a release deleting a record Bunson only
+  observed.
 
 ### Provenance rule (D6)
 
@@ -50,17 +77,22 @@ Conflict resolution is therefore structural, not procedural.
 - **SystemSpec** (embedded JSON, validated by pydantic) — what a user asks for:
   ```json
   {
+    "spec_version": 1,
     "arch": "ppc64le", "kind": "lpar",
+    "zone": "lab-a-prod | any",
     "cpu": {"mode": "dedicated|shared", "min": 2, "desired": 4},
     "memory_gib": {"min": 32, "desired": 64},
-    "nics": [{"type": "sriov", "vlan": 42, "count": 2},
-             {"type": "virt_eth", "vlan": 10}],
+    "nics": [{"type": "sriov", "network": "prov-42", "count": 2},
+             {"type": "virt_eth", "network": "mgmt-10"}],
     "disks": [{"type": "vscsi|npiv", "size_gib": 100}],
     "pcie": [{"kind": "dedicated_slot", "device_class": "gpu"}],
     "lifecycle_policy": "ephemeral|persistent",
     "affinity_group": "optional"
   }
   ```
+  A nic names a `Network`, not a bare VLAN id — VLAN numbers are only unique
+  within a zone. `spec_version` exists because specs persist as JSONB inside
+  durable Recipes and must stay replayable as the schema evolves.
   Stored as JSONB with a GIN index on flattened constraint paths so candidate
   queries stay in SQL.
 - **Request** — standalone "give me a system" ask (interactive reservation)
@@ -140,3 +172,7 @@ Beaker's hierarchy, trimmed:
 Mirroring Beaker where operators expect it: `SystemStatus`
 (automated/manual/broken/removed), `SchedulerStatus` (idle/pending/reserved),
 `ReleaseAction` (power_off / leave_on / reprovision), `TaskOutcome`.
+
+Bunson-specific: `ZoneKind` (dedicated/shared), `AddressingMode`
+(pool/external_dhcp/netbox), `AllocationState`
+(leased/bound/releasing/orphaned).

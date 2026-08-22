@@ -16,13 +16,25 @@
                               │
               BackendProvider (protocol)
                ├── HmcProvider      → hmc_mcp.api → HMC REST (+SSH fallback)
-               └── X86Provider      → ipmitool / SSH + TFTP+HTTP boot assets
+               ├── X86Provider      → ipmitool / SSH + TFTP+HTTP boot assets
+               └── FakeProvider     → in-repo simulator; no hardware, CI default
+
+              IpamProvider (protocol, one per zone)
+               ├── NetBoxIpam       → NetBox REST
+               ├── PoolIpam         → Bunson-held AddressPool
+               └── DhcpIpam         → observe-only
+
+              NimProvider           → SSH to the NIM master (per-install
+                                      client definition, resource allocation)
 ```
 
-One deployable process. Workers are asyncio tasks started in the app lifespan;
-MVP targets a single lab/site. The worker loop boundaries (all state in
-Postgres, no in-memory scheduling truth) keep a future service-split open
-without designing for it now.
+One deployable process. Workers are asyncio tasks started in the app lifespan.
+One control plane and one Postgres serve many **zones**, which may span sites
+([networking.md](networking.md)); backends, networks, IPAM providers and runner
+hosts are all per-zone, because the control plane cannot assume it reaches every
+zone the same way. The worker loop boundaries (all state in Postgres, no
+in-memory scheduling truth) keep a future service-split open without designing
+for it now.
 
 ## Components
 
@@ -112,9 +124,25 @@ non-goals and provisioning.md, Diagnosis floor.
   `/var/lib/tftpboot` via a configured path (documented deployment
   requirement).
 
+- **FakeProvider** is a first-class third implementation, not test scaffolding:
+  an in-repo simulator with deterministic inventory, controllable timing, and
+  injectable faults (capacity races, stuck installs, foreign mutation, provider
+  errors). It is the default backend in CI and the one the scheduler,
+  provisioner and watchdog are developed against.
+
+  Its purpose is design pressure as much as coverage. A protocol written against
+  two real backends bends toward whichever is louder — here, HMC — and the
+  bending is invisible until a third backend arrives and cannot fit. A third
+  implementation that is trivially cheap to write is the cheapest available
+  check that the seam is a real abstraction rather than an HMC wrapper with
+  x86 bolted on. It also removes lab hardware from the critical path of every
+  milestone that is not specifically about hardware, which is most of them.
+
 New backends (e.g. KVM/libvirt pools, other clouds) implement the protocol;
 nothing else in the codebase may branch on hardware type except provider
-internals.
+internals. A **provider contract suite** runs the same behavioural tests against
+all three implementations, so a protocol change that only works for one is a
+CI failure rather than a discovery.
 
 ### HMC session strategy
 

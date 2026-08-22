@@ -16,14 +16,19 @@ worker wakes on either event.
 
 A system is a candidate for `spec` iff all hold:
 
-1. **Policy**: caller has `reserve` on the system via effective access policy;
+1. **Zone**: the system's zone satisfies the spec's zone constraint, the caller
+   holds zone permission (a gate, not a grant — see networking.md), and the
+   zone's backend is reachable. Cheap and highly selective, so it runs first.
+   A multi-recipe RecipeSet must resolve to one zone; cross-zone placement is
+   refused here rather than discovered at provision time.
+2. **Policy**: caller has `reserve` on the system via effective access policy;
    not loaned to someone else; status `automated`.
-2. **Arch/kind**: arch matches; LPAR specs match LPAR-capable CECs; physical
+3. **Arch/kind**: arch matches; LPAR specs match LPAR-capable CECs; physical
    specs match `kind=physical` systems.
-3. **Static shape** (persistent pooled LPARs & x86): current CPU/MEM/disk/NIC
+4. **Static shape** (persistent pooled LPARs & x86): current CPU/MEM/disk/NIC
    ≥ spec minima (persistent LPARs may be reshaped up to CEC capacity — see
    below).
-4. **Dynamic shape** (ephemeral LPARs / new persistent ones): the **CEC** is
+5. **Dynamic shape** (ephemeral LPARs / new persistent ones): the **CEC** is
    the real candidate — shared-pool available proc units, available dedicated
    cores, available memory, unassigned SR-IOV ports with matching VLAN reach,
    free VIOS storage pool space, free dedicated PCIe slots. Candidate rows
@@ -32,18 +37,31 @@ A system is a candidate for `spec` iff all hold:
    grant (see api-and-agents.md, Authorization) — creating a system consumes
    CEC capacity, so it is gated like a reservation on that pool/backend, not
    left to quota alone.
-5. **Install feasibility**: an Image exists for the requested arch with a
-   method the backend supports (NIM or ISO on ppc64le; PXE on x86), and the
-   site can serve it (NIM reachable from target network; ISO in HMC media
-   library or uploadable).
+6. **Address availability**: the zone's IPAM provider can supply an address on
+   every `Network` the spec's nics resolve to. In `pool` mode this is a SQL
+   count of pool ranges minus live allocations, so candidate queries stay in
+   SQL. In `external-dhcp` mode it is an operator-declared capacity hint. In
+   `netbox` mode it reads Bunson's **cached** view — never a synchronous NetBox
+   call, or a NetBox outage would stall scheduling for every zone. Truth is
+   re-established at allocation time inside the provisioning job, exactly as
+   `can_satisfy` re-establishes CEC capacity truth.
+7. **Install feasibility**: an Image exists for the requested arch with a
+   method the backend supports (NIM or ISO on ppc64le; PXE on x86); the zone
+   can serve it (NIM master reachable from the target network; ISO in the HMC
+   media library or uploadable); and the zone's addressing mode is compatible
+   with the install method per the matrix in networking.md — NIM needs a static
+   address known before the job is submitted, and PXE needs DHCP for the boot
+   phase whatever the post-install mode.
 
 Candidate sets refresh on any event that can change candidacy, each
 dirty-flagging the affected pending requests: reconciler capacity changes
 (the CEC's and neighbors' requests), access-policy or pool-policy edits,
 loan grants/releases, system status flips (manual/broken), image
-registrations (requests matching that arch/method), and newly registered
+registrations (requests matching that arch/method), newly registered
 systems/backends entering inventory (reverse-matched against pending
-requests). Regardless of cached candidacy, placement re-validates effective
+requests), address-pool exhaustion and replenishment (a released allocation
+reverse-matches exactly as a released system does), zone/network/prefix
+registration and edits, and IPAM provider reachability flips. Regardless of cached candidacy, placement re-validates effective
 policy at match time — a stale candidate set can narrow scheduling but never
 authorize an ineligible match.
 
@@ -52,11 +70,19 @@ authorize an ineligible match.
 When several candidates exist, order by:
 
 1. Caller's own currently-held/pooled systems first (Beaker's scheduler_ordering).
-2. Persistent reuse before fresh creation (avoid fragmentation: re-shaping a
+2. Zone locality: prefer the zone where the caller already holds systems. A
+   RecipeSet's zone is chosen once for the whole set, before per-recipe
+   placement, since a cross-zone set is refused anyway.
+3. Persistent reuse before fresh creation (avoid fragmentation: re-shaping a
    stopped persistent LPAR via DLPAR/profile edit is cheaper than create+delete).
-3. Packing heuristic for ephemeral creation: prefer the fullest CEC that still
+4. Packing heuristic for ephemeral creation: prefer the fullest CEC that still
    fits (best-fit) to keep emptier CECs available for large requests.
-4. Anti-affinity: recipes in one RecipeSet never share a CEC unless the spec's
+5. Address scarcity: prefer the network with more free addresses, so a scarce
+   provisioning network is not drained by requests that could have used another.
+   This pulls opposite to the CEC packing heuristic above, which is correct —
+   CEC capacity is reclaimed by deleting an LPAR, but address capacity can be
+   reclaimed by a lease expiry that lags.
+6. Anti-affinity: recipes in one RecipeSet never share a CEC unless the spec's
    `affinity_group` opts in. Single-CEC labs: multi-host RecipeSets must set
    `affinity_group` to be schedulable at all (M5's two-host exit uses this).
 
@@ -116,10 +142,23 @@ On reservation end (watchdog expiry, explicit release, recipe finish):
    (reprovision = re-run install with a default image before returning to pool).
 2. Ephemeral LPAR → deprovision pipeline (deactivate → delete → capacity back
    under CEC). Persistent → mark idle, return to pool.
-3. Executor fires the reverse-match pass.
+3. Release the address allocation and tear down Bunson-managed DNS records
+   (records merely observed are left alone). In `netbox` and `pool` modes the
+   address returns immediately; in `external-dhcp` mode release is a lease
+   expiry, so the reverse-match must not assume the address is available yet.
+4. Executor fires the reverse-match pass.
 
 ## Deadlock/timeout rules
 
 Requests carry `max_wait`; exceeding it fails the request with the best
-matching-blocker report (e.g. "no CEC has 2 free SR-IOV ports on VLAN 42") —
-generated from the candidate-set diff, not a generic timeout string.
+matching-blocker report — generated from the candidate-set diff, not a generic
+timeout string. Each failed predicate produces its own class, so the report
+names the actual obstruction:
+
+- "no CEC has 2 free SR-IOV ports on network prov-42"
+- "no free address on network prov-42 in zone lab-a (0 of 254 free)"
+- "image RHEL9-nim requires a static address; zone lab-b is external-dhcp"
+- "caller holds no reserve permission in zone lab-c"
+
+This is the mechanism that answers "why is my request still pending", which is
+the question operators will ask most.
