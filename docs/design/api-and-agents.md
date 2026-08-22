@@ -42,7 +42,13 @@ a test requirement, not an aspiration.
   from claims. `kind` (`human`/`agent`) is metadata for audit only.
 - Long-lived automation: refresh-token or token-exchange endpoint
   (`/auth/token`) scoped to Bunson audiences; no Bunson-minted passwords.
-- Break-glass local admin account seeded at install for IdP outage recovery.
+- Break-glass local admin for IdP-outage recovery: install generates a
+  single-use secret printed once to the operator (never stored server-side);
+  first use forces rotation to an SSH-key-only principal — no Bunson-minted
+  passwords exist at any point. Scope during outage: admin role only, every
+  action audit-tagged with its client class. The account auto-disables on
+  the next successful IdP login and must be re-seeded deliberately for the
+  next outage.
 
 ## Authorization
 
