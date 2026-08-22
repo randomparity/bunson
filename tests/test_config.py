@@ -50,3 +50,28 @@ def test_settings_reject_wrong_driver_without_leaking_credentials() -> None:
     assert "database_url" in str(error.value)
     assert "postgresql+psycopg" in str(error.value)
     assert userinfo_value not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "database_url",
+    [
+        "postgresql+psycopg://",
+        "postgresql+psycopg://bad host/bunson",
+        "postgresql+psycopg://localhost/",
+    ],
+)
+def test_settings_reject_malformed_database_destination(database_url: str) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings(database_url=database_url)
+
+    assert "database_url" in str(error.value)
+    assert "do-not-leak" not in str(error.value)
+
+
+def test_settings_reject_dangling_credentials_without_leaking_them() -> None:
+    credential = "".join(("do", "-not", "-leak"))
+
+    with pytest.raises(ValidationError) as error:
+        Settings(database_url=f"postgresql+psycopg://user:{credential}@")
+
+    assert credential not in str(error.value)

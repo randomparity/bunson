@@ -2,8 +2,25 @@ from functools import lru_cache
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 PSYCOPG_DRIVER = "postgresql+psycopg"
+
+
+def validate_database_url(database_url: str) -> str:
+    """Validate the database destination without including it in errors."""
+    try:
+        url = make_url(database_url)
+    except ArgumentError as error:
+        raise ValueError("database_url must be a valid SQLAlchemy URL") from error
+    if url.drivername != PSYCOPG_DRIVER:
+        raise ValueError("database_url must use the postgresql+psycopg driver")
+    if not url.host or any(character.isspace() for character in url.host):
+        raise ValueError("database_url must include a valid host")
+    if not url.database:
+        raise ValueError("database_url must include a database name")
+    return database_url
 
 
 class Settings(BaseSettings):
@@ -19,9 +36,7 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def require_async_psycopg(cls, database_url: str) -> str:
-        if database_url.partition("://")[0] != PSYCOPG_DRIVER:
-            raise ValueError("database_url must use the postgresql+psycopg driver")
-        return database_url
+        return validate_database_url(database_url)
 
 
 @lru_cache(maxsize=1)
