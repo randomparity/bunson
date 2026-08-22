@@ -49,6 +49,7 @@ jobs:
         run: |
           cargo install --locked --version "$JUST_VERSION" just
           go install "github.com/rhysd/actionlint/cmd/actionlint@v$ACTIONLINT_VERSION"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           cargo install --locked --version "$ZIZMOR_VERSION" zizmor
       - name: Install locked environment
         run: uv sync --frozen --python "${{ matrix.python-version }}"

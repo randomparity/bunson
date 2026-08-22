@@ -112,6 +112,7 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
         assert version in workflow
         assert version in readme
     assert "go install" in workflow
+    assert 'echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"' in workflow
     assert "cargo install" in workflow
     assert '["3.11", "3.13"]' in workflow
     assert "uv sync --frozen" in readme
