@@ -1,0 +1,91 @@
+# API, Auth, and Agent Parity
+
+## Principle
+
+**The REST API is the product.** CLI, MCP server, and (post-MVP) web UI are
+thin clients. Any capability reachable by a human must be reachable by an
+agent through the same endpoints with the same permission semantics — this is
+a test requirement, not an aspiration.
+
+## REST design
+
+- OpenAPI-first: FastAPI generates the schema; schema is the contract used by
+  client generation and MCP coverage checks.
+- JSON only; no legacy XML-RPC.
+- Collections: uniform pagination (`?limit`/`?offset`), structured filtering
+  (`?q=` Lucene-style as Beaker, or explicit field filters — pick explicit
+  field filters for MVP, simpler and type-checked), stable ordering.
+- Resource map (v1):
+
+  | Resource | Operations |
+  |---|---|
+  | `/systems` | list/get/patch (manual fields, status), create (x86 static) |
+  | `/systems/{id}/reservations` | create/release current |
+  | `/systems/{id}/loans`, `/systems/{id}/policy`, `/systems/{id}/power` | manage |
+  | `/systems/{id}/activity`, `/activity` | audit feed |
+  | `/requests` | create (SystemSpec), get, cancel, list — dynamic provisioning entry point |
+  | `/jobs` `/jobs/{id}/recipesets` `/recipes` `/recipes/{id}/results` | job model |
+  | `/recipes/{id}/watchdog` | extend |
+  | `/logs` | log upload (agent) + serving |
+  | `/images`, `/pools`, `/sites`, `/backends`, `/users`, `/groups` | admin |
+  | `/whoami`, `/auth/token` | identity introspection, token exchange |
+
+- Errors: RFC 9457 problem details; provisioning failures carry structured
+  step/status payloads.
+
+## Authentication (D5)
+
+- OIDC against the org IdP.
+  - Humans: authorization code + PKCE (CLI uses device flow when no browser).
+  - Agents/CI: client-credentials grant.
+- Both land in the **same principal row**: JIT-provisioned User with groups
+  from claims. `kind` (`human`/`agent`) is metadata for audit only.
+- Long-lived automation: refresh-token or token-exchange endpoint
+  (`/auth/token`) scoped to Bunson audiences; no Bunson-minted passwords.
+- Break-glass local admin account seeded at install for IdP outage recovery.
+
+## Authorization
+
+- Server-side permission engine only; clients never compute access.
+- Effective policy = system policy ∪ pools' policies (Beaker composition).
+- Permissions: `view`, `reserve`, `control` (power/console), `edit_system`,
+  `edit_policy`, `loan_self`, `loan_any`; admin role for backends/users/images.
+- Quotas (concurrent systems, reservation-hours) attach to principals/groups;
+  enforcement at scheduling time.
+
+## Agent parity requirements
+
+1. **Coverage**: MCP tools map 1:1 onto REST resources; CI test asserts every
+   REST operation is exposed as an MCP tool or listed in a documented
+   exceptions file (expected exceptions: log upload, asset serving).
+2. **Same evaluation**: one permission/quota code path; tests run the same
+   operation matrix against a human principal and an agent principal and
+   require identical outcomes.
+3. **Audit**: every mutation records actor + client class (`cli`/`mcp`/`http`),
+   so "what did the agent do" is answerable.
+4. **Machine-readable everything**: no HTML-scraping surfaces, structured
+   errors, stable IDs; blocking states (quota, no-candidate) return the
+   blocker report from scheduling.md.
+
+## MCP server
+
+- Stdin/stdout FastMCP process; config points at the API base URL + OIDC
+  client credentials (or device flow interactively).
+- Tools are thin REST wrappers with domain-flavored input schemas generated
+  from OpenAPI; long-running operations (provisioning, installs) surface as
+  submit + poll tools rather than blocking calls.
+- Read tools include inventory search ("find me a CEC with 2 free SR-IOV
+  ports on VLAN 42") backed by the same candidate-query code as the
+  scheduler — one implementation, two frontends.
+
+## CLI
+
+- `bunson` Python CLI (httpx + generated client), commands mirror resources:
+  `bunson request create`, `bunson system list`, `bunson reserve`, `bunson
+  job submit`, `bunson watch`, `bunson results`.
+- Output modes: human table and `--json` (agents and scripts use `--json`).
+
+## Web UI (post-MVP)
+
+Out of scope for MVP; constraint recorded now: the UI consumes the same REST
+API and adds zero server-side endpoints except static hosting.

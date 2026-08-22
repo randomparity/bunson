@@ -1,0 +1,58 @@
+# Overview
+
+## Goals
+
+1. **Track lab inventory**: physical systems (IBM "CECs"), logical partitions
+   (LPARs), and x86 machines with CPU, memory, disk, and PCIe adapters
+   (SR-IOV physical functions and ports, dedicated slots).
+2. **Reserve systems**: manual reservation, loans, access policies, groups —
+   the Beaker workflow, minus legacy baggage.
+3. **Provision dynamically**: a user request like "ppc64le, 8 dedicated cores,
+   64 GiB RAM, 2 SR-IOV ports on VLAN 42, RHEL 9" is matched against capacity
+   and an LPAR is created, configured, installed, and handed over. Provisioning
+   after creation/reservation is the critical deliverable.
+4. **Run tests and report results**: Beaker's Job → RecipeSet → Recipe model
+   with the tmt harness (fmf metadata in git) and container-based execution.
+5. **Backend modularity**: PowerVM via HMC is the first backend; x86
+   (IPMI + PXE) ships in the MVP; further backends plug into the same
+   `BackendProvider` interface.
+
+## Non-goals (MVP)
+
+- Web UI (post-MVP; the API is designed so the UI is a thin client).
+- SAN/fabric zoning automation (hmc-mcp gap; NPIV requests map pre-zoned
+  fabric resources in MVP, see provisioning.md).
+- NIM master management: NIM is an existing, pre-configured service; Bunson
+  consumes it (SPOT/lpp_source registration is out of scope).
+- Multi-lab geographic distribution beyond a `Site` grouping and per-site
+  backends.
+- Firmware update orchestration (hmc-mcp can do it; not exposed in MVP).
+- Beaker compatibility (XML-RPC, beah, task RPMs, `bkr` CLI).
+
+## Terminology
+
+| Term | Meaning |
+|---|---|
+| CEC | Central Electronics Complex — a physical PowerVM managed system |
+| LPAR | Logical partition on a CEC |
+| HMC | Hardware Management Console — management appliance for CECs |
+| VIOS | Virtual I/O Server — service partition providing vSCSI/vNIC/SEA |
+| SR-IOV PF / port | Physical function / physical port of an SR-IOV adapter; logical ports (LPORTs) are carved from ports and assigned to LPARs |
+| DLPAR | Dynamic LPAR — live CPU/MEM/adapter adjustment |
+| NIM | Network Installation Management — AIX/Linux network installer on Power |
+| tmt / fmf | Test Management Tool / Flexible Metadata Format (tmt.readthedocs.io) |
+| Recipe | One system's share of a job: hardware spec + install spec + tmt plan |
+| Provider | Backend adapter implementing `BackendProvider` for one hardware family |
+
+## Settled decisions
+
+| # | Decision | Consequence |
+|---|---|---|
+| D1 | Include Beaker's Job/RecipeSet/Recipe + results model | Harness = tmt + fmf in git; no task RPM repo, no beah |
+| D2 | ppc64le install supports both NIM-driven and ISO + cloud-init | Image registry carries per-image install variants |
+| D3 | LPAR lifecycle is a per-request policy: `ephemeral` (delete on release) or `persistent` (return to pooled inventory) | Inventory must model pooled LPARs; scheduler may re-match persistent LPARs |
+| D4 | Stack: Python ≥3.11, FastAPI, Postgres, SQLAlchemy 2 + Alembic, in-process asyncio workers | hmc-mcp (`hmc_mcp.api`, async httpx) imported directly — no service boundary |
+| D5 | Auth: OIDC; agents are the same principals as humans | Single permission engine; audit records actor + client class |
+| D6 | ppc64le inventory truth is auto-synced from the HMC; HMC wins on technical facts | Reconciler loop; manual entry only for physical/organizational metadata and x86 |
+| D7 | x86 in MVP via IPMI (ipmitool) + PXE netboot | Second BackendProvider; TFTP/HTTP boot assets managed by Bunson |
+| D8 | MVP surfaces: REST API + CLI + MCP server; GUI post-MVP | API-first; MCP/CLI are thin clients; agent-parity is a test requirement |

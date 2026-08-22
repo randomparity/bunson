@@ -1,0 +1,130 @@
+# Data Model
+
+Postgres via SQLAlchemy 2.0; Alembic migrations from day one. Field names
+indicative; entities and relationships normative.
+
+## Inventory
+
+### Physical layer
+
+- **Site** — lab/location grouping (`name`, `timezone`, `contact`).
+- **Backend** — registered provider instance (`kind`: `hmc` | `x86`,
+  `site_id`, config reference). One HMC = one Backend.
+- **Cec** (managed Power system) — `backend_id`, `hmc_uuid` (unique),
+  `name`, `serial`, `model`, `state`, technical capacity fields:
+  sockets/cores configured, shared-pool total/available proc units, memory
+  total/available, `degraded_reason`. All technical facts HMC-owned (D6).
+- **PciAdapter** — physical adapter: `cec_id`, `slot`, `kind`
+  (`sriov_pf` | `dedicated`), `vendor_id`, `device_id`, `description`.
+  Dedicated slots that are assignable to LPARs appear here too (`kind=dedicated`).
+- **SriovPort** — physical port on a PF: `adapter_id`, `port_id`,
+  `max_vfs`, `configured_vfs`, `link_state`. Reconciler-owned.
+
+### Logical layer
+
+- **LogicalSystem** — the schedulable unit, either kind:
+  - `kind=lpar`: `cec_id`, `hmc_uuid`, `lifecycle_policy`
+    (`ephemeral` | `persistent`), `ownership_token` (NULL ⇒ foreign),
+    current CPU/MEM (min/desired/max), state.
+  - `kind=physical` (x86): `backend_id`, MAC(s), IPMI address/credentials ref,
+    `arch` (x86_64/aarch64).
+  - Common: `fqdn`, `site_id`, `arch`, `status` (`automated` | `manual` |
+    `broken` | `removed`, Beaker-compatible), `scheduler_status`
+    (`idle` | `pending` | `reserved`), `location`/notes (manual-only fields).
+- **NicPort** — logical network view used for matching: for SR-IOV a
+  `SriovPort` + VLAN range; for virtual NICs a vswitch/VLAN listing per CEC.
+- **StoragePool** — VIOS volume groups / SSP per CEC (name, available GiB);
+  x86: local disks per machine (**Disk**: model, size bytes, sector size).
+
+### Provenance rule (D6)
+
+Technical facts (capacity, ports, LPAR existence/CPU/MEM) are reconciler-
+owned columns: API writes to them are rejected with 409; the reconciler
+overwrites at each sync and records drift events into **InventoryEvent**
+(system, field, old, new, source). Manual fields (location, notes, owner
+tags, fqdn alias) are human-owned and never touched by reconciliation.
+Conflict resolution is therefore structural, not procedural.
+
+## Requesting
+
+- **SystemSpec** (embedded JSON, validated by pydantic) — what a user asks for:
+  ```json
+  {
+    "arch": "ppc64le", "kind": "lpar",
+    "cpu": {"mode": "dedicated|shared", "min": 2, "desired": 4},
+    "memory_gib": {"min": 32, "desired": 64},
+    "nics": [{"type": "sriov", "vlan": 42, "count": 2},
+             {"type": "virt_eth", "vlan": 10}],
+    "disks": [{"type": "vscsi|npiv", "size_gib": 100}],
+    "pcie": [{"kind": "dedicated_slot", "device_class": "gpu"}],
+    "lifecycle_policy": "ephemeral|persistent",
+    "affinity_group": "optional"
+  }
+  ```
+  Stored as JSONB with a GIN index on flattened constraint paths so candidate
+  queries stay in SQL.
+- **Request** — standalone "give me a system" ask (interactive reservation)
+  or embedded in a Recipe. State machine: `pending → matched → provisioning →
+  ready → reserved/released`, plus `failed/cancelled`.
+
+## Jobs & results (D1)
+
+Beaker's hierarchy, trimmed:
+
+- **Job** — owner principal, retention policy, product/tag, overall result.
+- **RecipeSet** — group of recipes that must be scheduled together
+  (multi-host); rolls up status; abort semantics propagate to siblings.
+- **Recipe** — one system's role: `system_spec` (SystemSpec), install spec
+  (image + install method + kernel options), `role` (`client`/`server`/
+  `standalone`), tmt plan pointer, timeout, reservation request
+  (`on_success`/`on_fail` keep-for-duration, like Beaker's recipe
+  reservation).
+- **tmt plan pointer** — `{git_url, git_ref, plan_name}`; fmf metadata lives
+  in git (D1). No task repo server-side.
+- **Watchdog** — per running recipe: deadline, extension records.
+- **Result tree** — RecipeResult → TaskResult (tmt test) → individual Result
+  rows with outcome (`pass/fail/info/warn/error`) + log references. Logs are
+  streamed by the agent/runner to object storage or the API's log endpoint
+  (MVP: local filesystem path + served URL).
+
+## Reservations & access
+
+- **Reservation** — `logical_system_id`, `principal`, `start`, `finish`,
+  `type` (`manual` | `recipe`), active flag. Current-reservation lookup is a
+  partial unique index.
+- **Loan** — `logical_system_id`, `principal`, start/finish, comment;
+  restricts scheduling to loanee's jobs (Beaker semantics).
+- **User / Group** — mirrored from OIDC claims at token validation
+  (JIT provisioning; groups = claim-mapped). Every principal row carries
+  `kind` (`human` | `agent`) purely for audit/display — permissions do not
+  depend on it (D5).
+- **AccessPolicy / AccessPolicyRule** — grant `Permission`
+  (`view`, `reserve`, `control`, `edit_system`, `edit_policy`, `loan_self`,
+  `loan_any`) to user/group/everyone; policies attach per LogicalSystem and
+  per **SystemPool** (ad-hoc group of systems with its own policy composed
+  into the effective policy, as in Beaker).
+- **AuditLog** — actor principal, client class (`cli` | `mcp` | `http` |
+  `internal-worker`), action, target, diff summary. Written for every
+  mutation, including worker actions.
+
+## Execution plumbing
+
+- **Command** — async command queue row (power/boot/console actions):
+  system, action, payload, status, quiescent period, delay_until. Executor
+  serializes per system.
+- **ProvisioningJob** — provisioner state machine row: request/recipe,
+  placement, step list w/ per-step status + undo hint, deadlines,
+  ownership token.
+- **Installation** — one OS-install attempt: image, method (`nim` | `iso`),
+  rendered asset refs, started/finished, failure reason.
+- **Image** — registry entry: name, arch, variants:
+  - `nim`: NIM master + SPOT/lpp_source resource names,
+  - `iso`: source URL (validated against hmc-mcp's ISO allowlist config),
+    cloud-init seed strategy,
+  - `pxe`: kernel/initrd/rootfs URLs + kickstart/preseed/autoinstall template id.
+
+## Enumerations
+
+Mirroring Beaker where operators expect it: `SystemStatus`
+(automated/manual/broken/removed), `SchedulerStatus` (idle/pending/reserved),
+`ReleaseAction` (power_off / leave_on / reprovision), `TaskOutcome`.
