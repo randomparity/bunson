@@ -201,12 +201,21 @@ configured `agent_id`, so a per-principal owner would make Bunson's own guard
 reject Bunson's own LPARs. The trailing Bunson-specific fields carry
 job/principal for audit and reconciliation.
 
-**Guard scope — narrower than it looks.** hmc-mcp's guard covers delete,
-rename, boot-order set/clear, decommission, SR-IOV and dedicated-PCIe
-assign/unassign, vNIC add/remove, the PCIe assignment workflow, description
-writes, and profile edits. It does **not** cover `power_lpar`, DLPAR
-processor/memory changes, `map_storage`, `attach_disk_to_lpar`, `upload_iso`,
-adapter add/delete, or `migrate_lpar` (LPM). On a shared HMC another
+**Guard scope — narrower than it looks, and narrower still for a library
+consumer.** At the operations layer hmc-mcp's guard covers delete, rename,
+boot-order set/clear, decommission, SR-IOV and dedicated-PCIe assign/unassign,
+vNIC add/remove, and the PCIe assignment workflow (profile tools delegate into
+the same PCIe guard rather than having one of their own). It does **not** cover
+`power_lpar`, DLPAR processor/memory changes, `map_storage`,
+`attach_disk_to_lpar`, `upload_iso`, adapter add/delete, or `migrate_lpar`
+(LPM).
+
+Description writes are a third case and the one that bites hardest here: the
+guard on them lives in the MCP tool body and the CLI body, not in any operation.
+Bunson reaches `set_lpar_description` through neither, so **its own ownership
+stamp writes are unguarded** and it must check the stamp itself before writing
+one — the same self-check the unguarded list above requires. Fixing the layering
+upstream is part of hmc-mcp#376. On a shared HMC another
 hmc-mcp-based consumer can therefore power off, reshape, re-map storage, or
 live-migrate a Bunson-reserved system mid-recipe without being refused.
 Two consequences: Bunson checks the stamp itself before every unguarded
@@ -250,8 +259,11 @@ not survive a real lab. The reconciler instead issues one bulk
 `lssyscfg -r lpar -m <system> -F name,description` per CEC per pass and caches
 stamps in Postgres, re-verifying over SSH only immediately before a mutation.
 *Open upstream question (hmc-mcp#374):* one hmc-mcp code path reads a
-`description` field from the REST LPAR resource while its own ADR and SSH
-helper both state the field is not exposed over REST. If the ADR is right, a
+`description` field from the REST LPAR resource, while the docstring on its SSH
+reader states the field is not exposed over REST at all. (Its ADR 0011 does not
+itself claim REST cannot serve the field — it is *premised* on SSH-only access
+and accepts the per-LPAR SSH cost that follows, which is what the answer
+revises.) If the docstring is right, a
 reconciler built on the REST field sees `None` for every partition and
 classifies the whole estate as foreign — silently. If REST works, this SSH path
 collapses to a cheap bulk read. Either answer is workable; **M1 must not be
