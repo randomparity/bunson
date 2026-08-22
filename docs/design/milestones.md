@@ -42,7 +42,7 @@ get exercised end-to-end.
 - SystemSpec validation, Request model, Image registry (NIM variant).
 - Scheduler: candidate computation + placement + reverse-match
   ([scheduling.md](scheduling.md)); per-principal quotas.
-- Provisioner state machine: create LPAR → vNIC → storage → `hmc_install_lpar_os`
+- Provisioner state machine: create LPAR → networking (virt_eth/SR-IOV per spec) → storage → `hmc_install_lpar_os`
   → RMC/SSH verify → `ready`; deprovision pipeline; per-request lifecycle
   policy (D3) with persistent-LPAR pooling + DLPAR reshape reuse.
 - MCP server v1 (inventory/reserve/request tools) + coverage test harness.

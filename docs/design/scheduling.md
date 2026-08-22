@@ -58,6 +58,14 @@ which is validated by `BackendProvider.can_satisfy` immediately before
 provisioning (capacity races between scheduler decision and HMC state are
 closed by the provider check + provisioning retry).
 
+**Reservation handover for pooled systems.** Matching a pooled persistent
+LPAR (or a released x86 machine) to a new recipe triggers a handover step
+before `ready`: the bunson-agent, still holding its system-bound credential,
+re-fetches the new principal's per-reservation SSH keys and seed data from
+Bunson's asset endpoint and applies them locally. Systems whose agent is
+unreachable at handover fall back to full reprovisioning. This is what makes
+persistent reuse compatible with runner-mode SSH access.
+
 ## Multi-host RecipeSets
 
 RecipeSet stays `queued` until every recipe has a placement ("not enough

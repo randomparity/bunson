@@ -51,8 +51,9 @@
 | D1 | Include Beaker's Job/RecipeSet/Recipe + results model | Harness = tmt + fmf in git; no task RPM repo, no beah |
 | D2 | ppc64le install supports both NIM-driven and ISO + cloud-init | Image registry carries per-image install variants |
 | D3 | LPAR lifecycle is a per-request policy: `ephemeral` (delete on release) or `persistent` (return to pooled inventory) | Inventory must model pooled LPARs; scheduler may re-match persistent LPARs |
-| D4 | Stack: Python ≥3.11, FastAPI, Postgres, SQLAlchemy 2 + Alembic, in-process asyncio workers | hmc-mcp (`hmc_mcp.api`, async httpx) imported directly — no service boundary |
+| D4 | Stack: Python ≥3.11, FastAPI, Postgres, SQLAlchemy 2 + Alembic, in-process asyncio workers | hmc-mcp imported directly as a library — no service boundary; M0 pins exact module paths (see architecture.md) |
 | D5 | Auth: OIDC; agents are the same principals as humans | Single permission engine; audit records actor + client class |
 | D6 | ppc64le inventory truth is auto-synced from the HMC; HMC wins on technical facts | Reconciler loop; manual entry only for physical/organizational metadata and x86 |
 | D7 | x86 in MVP via IPMI (ipmitool) + PXE netboot | Second BackendProvider; TFTP/HTTP boot assets managed by Bunson |
 | D8 | MVP surfaces: REST API + CLI + MCP server; GUI post-MVP | API-first; MCP/CLI are thin clients; agent-parity is a test requirement |
+| D9 | Effective access policy = system policy ∪ policies of all pools containing the system (authorized by user during design review, 2026-08-21) | Deliberate widening vs Beaker's single-active-policy model: adding a principal to any pool grants access to every system in every pool sharing that principal; loans and quotas still constrain scheduling independently |

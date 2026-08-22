@@ -48,10 +48,9 @@ a test requirement, not an aspiration.
 
 - Server-side permission engine only; clients never compute access.
 - Effective policy = system policy ∪ policies of every pool containing the
-  system. This is a deliberate Bunson decision, not Beaker semantics —
-  Beaker keeps a single active policy per system (custom *or* pool).
-  Union means multi-pool membership grants the widest applicable access;
-  loans and quotas still constrain scheduling independently of grants.
+  system — settled decision **D9** (overview.md), including its stated
+  security consequence. Loans and quotas still constrain scheduling
+  independently of grants.
 - Permissions: `view`, `reserve`, `control` (power/console), `edit_system`,
   `edit_policy`, `loan_self`, `loan_any`; admin role for backends/users/images.
 - Quotas (concurrent systems, reservation-hours) attach to principals/groups;

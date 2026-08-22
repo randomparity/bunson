@@ -77,8 +77,8 @@ Beaker's hierarchy, trimmed:
 - **Recipe** — one system's role: `system_spec` (SystemSpec), install spec
   (image + install method + kernel options), `role` (`client`/`server`/
   `standalone`), tmt plan pointer, timeout, reservation request
-  (`on_success`/`on_fail` keep-for-duration, like Beaker's recipe
-  reservation).
+  (`on_success`/`on_fail` keep-for-duration; condition set inspired by
+  Beaker's `onabort`/`onfail`/`onwarn`/`always`, trimmed).
 - **tmt plan pointer** — `{git_url, git_ref, plan_name}`; fmf metadata lives
   in git (D1). No task repo server-side.
 - **Watchdog** — per running recipe: deadline, extension records.
@@ -102,7 +102,7 @@ Beaker's hierarchy, trimmed:
   (`view`, `reserve`, `control`, `edit_system`, `edit_policy`, `loan_self`,
   `loan_any`) to user/group/everyone; policies attach per LogicalSystem and
   per **SystemPool** (ad-hoc group of systems whose policy unions into the
-  effective policy — a deliberate Bunson choice; see api-and-agents.md).
+  effective policy — settled decision **D9**, overview.md).
 - **AuditLog** — actor principal, client class from the canonical
   enumeration `cli` | `mcp` | `http` | `internal-worker` | `agent-system`,
   action, target, diff summary. Written for every mutation, including

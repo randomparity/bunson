@@ -55,7 +55,8 @@ backend (a backend = one HMC, or one PXE-controlled network segment):
 ```python
 class BackendProvider(Protocol):
     async def reconcile(self) -> ReconcileReport: ...        # inventory sync
-    async def can_satisfy(self, spec: SystemSpec) -> list[Placement]: ...
+    async def candidates(self, spec: SystemSpec) -> list[Placement]: ...  # feasible placements
+    async def can_satisfy(self, placement: Placement) -> bool: ...        # pre-provision revalidation
     async def provision(self, spec: SystemSpec, placement: Placement,
                         job: ProvisioningJob) -> None: ...   # create + configure hardware
     async def install(self, job: InstallJob) -> None: ...    # OS install pipeline
@@ -63,14 +64,16 @@ class BackendProvider(Protocol):
     async def power(self, system: LogicalSystem, action: PowerAction) -> None: ...
     async def console_url(self, system: LogicalSystem) -> str | None: ...
 ```
-
-- **HmcProvider** wraps `hmc_mcp.api` directly (D4): `HMCClient`,
+- **HmcProvider** wraps hmc-mcp directly (D4): `HMCClient`,
   `create_and_stamp_lpar`, `hmc_dlpar_proc`/`hmc_dlpar_mem`, SR-IOV logical
   port assignment, `map_storage`, `upload_iso`, `hmc_install_lpar_os`,
-  `power_lpar`, `wait_for_submitted_job`. (Names verified against
-  hmc-mcp; pinned in M0.) Long-running HMC jobs use hmc-mcp's polling
-  (`wait_for_job`); Bunson wraps these as cancellable tasks with its own
-  deadlines recorded on `provisioning_job`.
+  `power_lpar`, `wait_for_submitted_job`. Verified against the hmc-mcp
+  tree: the last five names are exported by `hmc_mcp.api`; DLPAR,
+  OS-install, and job-wait operations currently live in `server_*`/`jobs`
+  modules outside the documented facade — M0's pin records exact module
+  paths, and the facade gap is flagged upstream to hmc-mcp. Long-running
+  HMC jobs use hmc-mcp's polling (`wait_for_job`); Bunson wraps these as
+  cancellable tasks with its own deadlines recorded on `provisioning_job`.
 - **X86Provider** shells `ipmitool` for power/boot-device, writes
   pxelinux/grub configs plus kickstart/cloud-init assets into a managed
   TFTP root and serves preseed/autoinstall/kickstart over the API's HTTP
@@ -84,11 +87,17 @@ internals.
 
 ### Ownership stamping
 
-Every dynamically created LPAR gets an ownership token stamped into its HMC
-description (`bunson:<job-id>:<principal>`), mirroring hmc-mcp's existing
-mechanism. The reconciler treats stamped LPARs as Bunson-owned; unknown LPARs
-are imported as `foreign` (tracked, not schedulable until claimed by an
-admin).
+Every dynamically created LPAR gets an ownership stamp in its HMC
+description shaped so hmc-mcp's mutation guard recognizes it:
+`[hmc-mcp owner:bunson created:YYYY-MM-DD] bunson:<job-id>:<principal>`.
+The leading token parses under hmc-mcp's ownership regex, so other
+hmc-mcp-based automation sharing the HMC treats Bunson-owned LPARs as
+foreign-owned and refuses to mutate them; the trailing Bunson-specific
+fields carry job/principal for audit and reconciliation. The reconciler
+treats any description carrying this stamp as Bunson-owned; descriptions
+carrying a foreign `[hmc-mcp owner:…]` token are imported as `foreign`
+(tracked, not schedulable, never mutated); unstamped unknown LPARs are
+tracked as `foreign` until claimed by an admin.
 
 ## Failure model
 
