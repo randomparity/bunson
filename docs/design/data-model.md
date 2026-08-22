@@ -100,10 +100,12 @@ Beaker's hierarchy, trimmed:
   `kind` (`human` | `agent`) purely for audit/display — permissions do not
   depend on it (D5).
 - **AccessPolicy / AccessPolicyRule** — grant `Permission`
-  (`view`, `reserve`, `control`, `edit_system`, `edit_policy`, `loan_self`,
-  `loan_any`) to user/group/everyone; policies attach per LogicalSystem and
-  per **SystemPool** (ad-hoc group of systems whose policy unions into the
-  effective policy — settled decision **D9**, overview.md).
+  (`view`, `reserve`, `provision`, `control`, `edit_system`, `edit_policy`,
+  `loan_self`, `loan_any`) to user/group/everyone; policies attach per
+  LogicalSystem, per **SystemPool** (ad-hoc group of systems whose policy
+  unions into the effective policy — settled decision **D9**, overview.md),
+  and per **Backend** (carries only the `provision` grant — the
+  authorization for creating systems on that backend's capacity).
 - **AuditLog** — actor principal, client class from the canonical
   enumeration `cli` | `mcp` | `http` | `internal-worker` | `agent-system`,
   action, target, diff summary. Written for every mutation, including

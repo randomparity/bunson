@@ -62,18 +62,18 @@ which is validated by `BackendProvider.can_satisfy` immediately before
 provisioning (capacity races between scheduler decision and HMC state are
 closed by the provider check + provisioning retry).
 
-**Reservation handover for pooled systems.** Release-to-pool revokes the
-system's agent credential and rewrites the system's own AccessPolicy to the
-pool-marker state (creator grants dropped; pool policy governs via D9), so
-no released tenant retains API-authorized access to the machine. Matching a
-pooled persistent LPAR (or a released x86 machine) to a new recipe then
-triggers a handover step before `ready`: immediately before credential
-revocation, the executor pushes a freshly minted, single-use per-reservation
-handover token to the agent over its still-valid pre-release credential;
-after release completes, the agent exchanges that token for a new
-system-bound credential and re-fetches the new principal's per-reservation
-SSH keys and seed data from Bunson's asset endpoint and applies them
-locally. A token never delivered, or a failed, refused, or unreachable
+**Reservation handover for pooled systems.** Release-to-pool rewrites the
+system's AccessPolicy to the pool-marker state (creator grants dropped; pool
+policy governs via D9) and stamps the pool marker, but defers agent-
+credential revocation to handover: the executor pushes a freshly minted,
+single-use per-reservation handover token to the agent over its still-valid
+pre-release credential, immediately revokes that credential, and the agent
+exchanges the token for a new system-bound credential and re-fetches the new
+principal's per-reservation SSH keys and seed data from Bunson's asset
+endpoint. The idle-in-pool window is bounded: the watchdog revokes a
+still-unexchanged agent credential (default 24h, config) after release, so
+no released tenant retains access indefinitely. A token never delivered
+(including after watchdog revocation), or a failed, refused, or unreachable
 handover, falls back to full reprovisioning. This is what makes persistent
 reuse compatible with runner-mode SSH access without leaking one tenant's
 secrets — or access — to the next.

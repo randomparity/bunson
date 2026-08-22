@@ -44,7 +44,9 @@ get exercised end-to-end.
   ([scheduling.md](scheduling.md)); per-principal quotas.
 - Provisioner state machine: create LPAR → networking (virt_eth/SR-IOV per spec) → storage → `hmc_install_lpar_os`
   → RMC/SSH verify → `ready`; deprovision pipeline; per-request lifecycle
-  policy (D3) with persistent-LPAR pooling + DLPAR reshape reuse.
+  policy (D3) with persistent-LPAR return-to-pool (mandatory reprovision on
+  re-match — credential-clean handover reuse lands in M4 with the agent)
+  + DLPAR reshape reuse.
 - MCP server v1 (inventory/reserve/request tools) + coverage test harness.
 - Exit: `bunson request create` for a spec'd LPAR → system created on the
   CEC, NIM-installed, SSH-reachable, released → deleted (ephemeral) or
@@ -52,6 +54,9 @@ get exercised end-to-end.
 
 ## M4 — Install method B + PCIe/SR-IOV specs (weeks ~9–11)
 
+- Persistent-pool handover reuse: agent-credential rotation, handover-token
+  exchange, watchdog idle-window revocation (scheduling.md, Reservation
+  handover).
 - ISO + cloud-init pipeline: upload_iso, seed generation, bunson-agent v1
   (enroll, install-complete callback), boot-order management.
 - Spec coverage for SR-IOV logical ports (VLAN), dedicated PCIe slots,

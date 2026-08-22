@@ -52,11 +52,12 @@ drives it, hmc-mcp supplies the HMC operations.
 
 - Ephemeral: quiesce → deactivate → `delete_lpar`; SR-IOV ports unassigned,
   vSCSI mappings removed first (undo hints collected during provision).
-- Persistent: power off, clear secrets/seed, revoke the agent credential,
-  rewrite the system's AccessPolicy to the pool-marker state (creator grants
-  dropped), stamp description back to pool marker; optional `reprovision`
-  release action. Revocation plus policy reset is what makes the next
-  tenant's handover safe (see scheduling.md, Reservation handover).
+- Persistent: power off, clear secrets/seed, rewrite the system's
+  AccessPolicy to the pool-marker state (creator grants dropped), stamp
+  description back to pool marker; optional `reprovision` release action.
+  Agent-credential revocation is deferred to the next handover (token push,
+  then revoke) and bounded by watchdog expiry if no handover occurs — see
+  scheduling.md, Reservation handover.
 
 ### Power
 
