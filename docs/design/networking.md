@@ -109,10 +109,16 @@ compensating, and reports IPAM drift — an address Bunson believes it holds tha
 provider says is free, or vice versa — as an `InventoryEvent`, the same way HMC drift
 is reported.
 
-Release is not uniformly synchronous. In `netbox` and `pool` modes the address returns
-immediately and reverse-matching may assume it is available. In `external-dhcp` mode
-release is a lease expiry, so the address is not immediately re-allocatable and the
-scheduler must not assume otherwise.
+**An address is released when its system is destroyed or reinstalled, not when a
+reservation ends.** A persistent system returned to a pool stays running and keeps its
+allocation `bound` — its agent has to remain reachable to poll for a handover during
+the idle window, and taking its address away would force every reuse into the
+reprovisioning fallback (scheduling.md, Release mechanics).
+
+Release itself is not uniformly synchronous. In `netbox` and `pool` modes the address
+returns immediately and reverse-matching may assume it is available. In
+`external-dhcp` mode release is a lease expiry, so the address is not immediately
+re-allocatable and the scheduler must not assume otherwise.
 
 ## DNS
 
