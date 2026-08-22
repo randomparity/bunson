@@ -9,17 +9,18 @@ description = "A control plane for provisioning and testing IBM Power systems"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "alembic==1.19.1",
   "fastapi==0.141.1",
   "pydantic-settings==2.15.0",
   "psycopg[binary]==3.3.4",
   "sqlalchemy==2.0.52",
+  "uvicorn==0.52.4",
 ]
 
 [dependency-groups]
 dev = [
   "detect-secrets==1.5.0",
   "httpx==0.28.1",
+  "packaging==26.3",
   "prek==0.4.14",
   "pytest==9.1.1",
   "pytest-asyncio==1.4.0",
@@ -28,8 +29,19 @@ dev = [
   "ty==0.0.73",
   "uv-build==0.12.5",
 ]
+migration = [
+  "alembic==1.19.1",
+]
+
+[tool.uv]
+default-groups = ["dev", "migration"]
+environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "sys_platform == 'linux' and platform_machine == 'ppc64le'",
+]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]

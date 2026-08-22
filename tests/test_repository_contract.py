@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 ROOT = pathlib.Path(__file__).parents[1]
+PRODUCTION_SYNC_COUNT = 2
 PYTHON_PINS = {
     "fastapi": "0.141.1",
     "sqlalchemy": "2.0.52",
@@ -24,6 +25,7 @@ PYTHON_PINS = {
     "detect-secrets": "1.5.0",
     "prek": "0.4.14",
     "uv-build": "0.12.5",
+    "uvicorn": "0.52.4",
 }
 
 
@@ -38,6 +40,7 @@ def dependency_map(config: dict[str, Any]) -> dict[str, str]:
     dependencies = list(project["dependencies"])
     groups = config["dependency-groups"]
     dependencies.extend(groups["dev"])
+    dependencies.extend(groups["migration"])
     return {
         re.split(r"[\[<>=!~; ]", requirement, maxsplit=1)[0].lower(): requirement
         for requirement in dependencies
@@ -59,6 +62,13 @@ def test_python_package_contract() -> None:
     assert dependencies["psycopg"] == "psycopg[binary]==3.3.4"
     assert "asyncpg" not in dependencies
     assert "uvloop" not in dependencies
+    assert config["dependency-groups"]["migration"] == ["alembic==1.19.1"]
+    assert "alembic==1.19.1" not in project["dependencies"]
+    assert config["tool"]["uv"]["default-groups"] == ["dev", "migration"]
+    assert config["tool"]["uv"]["environments"] == [
+        "sys_platform == 'linux' and platform_machine == 'x86_64'",
+        "sys_platform == 'linux' and platform_machine == 'ppc64le'",
+    ]
     assert {"ruff", "ty", "pytest"} <= config["tool"].keys()
 
     package = importlib.import_module("bunson")
@@ -76,6 +86,7 @@ def test_justfile_owns_all_verification_commands() -> None:
     justfile = read_required("justfile")
     verify = justfile.split("verify:", maxsplit=1)[1]
     expected = (
+        "uv run python scripts/audit_ppc64le_lock.py",
         "uv run ruff check .",
         "uv run ruff format --check .",
         "uv run ty check",
@@ -83,9 +94,40 @@ def test_justfile_owns_all_verification_commands() -> None:
         "actionlint",
         "zizmor .github/workflows/",
         "uv run pytest -q",
+        "just verify-container",
     )
     positions = [verify.index(command) for command in expected]
     assert positions == sorted(positions)
+
+
+def test_container_build_excludes_default_groups_and_runs_as_non_root() -> None:
+    containerfile = read_required("Containerfile")
+    assert containerfile.count("uv sync --frozen --no-default-groups") == PRODUCTION_SYNC_COUNT
+    assert "--no-install-project" in containerfile
+    assert "uvicorn" in containerfile
+    assert "bunson.app:create_app" in containerfile
+    assert "--factory" in containerfile
+    assert "USER bunson" in containerfile
+    assert not re.search(r"pytest|just verify", containerfile, re.IGNORECASE)
+
+
+def test_container_verifier_builds_only_supported_targets() -> None:
+    verifier = read_required("scripts/verify-container.sh")
+    assert "set -euo pipefail" in verifier
+    assert verifier.count("linux/amd64") == 1
+    assert verifier.count("linux/ppc64le") == 1
+    assert "docker buildx build" in verifier
+    assert "--load" in verifier
+    assert not re.search(r"pytest|just verify", verifier, re.IGNORECASE)
+
+
+def test_docker_context_is_allowlisted() -> None:
+    dockerignore = read_required(".dockerignore").splitlines()
+    assert dockerignore[0] == "**"
+    assert {"!Containerfile", "!pyproject.toml", "!uv.lock", "!README.md", "!src/**"} <= set(
+        dockerignore
+    )
+    assert not any(pattern.startswith("!.git") for pattern in dockerignore)
 
 
 @pytest.mark.parametrize("consumer", [".pre-commit-config.yaml", ".github/workflows/verify.yml"])
@@ -120,6 +162,15 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
     assert "astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d" in workflow
     assert "version: 0.12.1" in workflow
     assert "astral.sh/uv/install.sh" not in workflow
+    qemu = "docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8  # v4.2.0"
+    buildx = "docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c  # v4.2.0"
+    assert qemu in workflow
+    assert buildx in workflow
+    assert workflow.index(qemu) < workflow.index(buildx) < workflow.index("run: just verify")
+    assert (
+        "image: docker.io/tonistiigi/binfmt@"
+        "sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0"
+    ) in workflow
 
 
 def test_ci_uses_postgres_service_database() -> None:
