@@ -52,22 +52,45 @@ def dependency_map(config: dict[str, Any]) -> dict[str, str]:
 
 
 def postgres_service_image(workflow: str) -> str:
-    service = re.search(r"(?m)^      postgres:\n(?P<body>(?:^ {8,}.*\n?)*)", workflow)
-    assert service is not None, "workflow must define the postgres service"
-    images = re.findall(r"(?m)^        image: (\S+)$", service.group("body"))
+    path_by_indent: dict[int, str] = {}
+    images: list[str] = []
+    for line in workflow.splitlines():
+        match = re.fullmatch(r"( *)([^:#][^:]*):(?: (\S+))?", line)
+        if match is None:
+            continue
+        indent = len(match.group(1))
+        path_by_indent = {level: key for level, key in path_by_indent.items() if level < indent}
+        key = match.group(2)
+        value = match.group(3)
+        path = [path_by_indent[level] for level in sorted(path_by_indent)] + [key]
+        if path[0] == "jobs" and path[-3:] == ["services", "postgres", "image"]:
+            assert value is not None, "postgres service image must be a scalar"
+            images.append(value)
+        path_by_indent[indent] = key
     assert len(images) == 1, "postgres service must define exactly one image"
     return images[0]
 
 
 def postgres_fixture_image(conftest: str) -> str:
     tree = ast.parse(conftest)
-    calls = [
+    fixtures = [
         node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "PostgresContainer"
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "postgres_url"
     ]
+    assert len(fixtures) == 1, "module must define exactly one postgres_url fixture"
+    calls: list[ast.Call] = []
+    for statement in fixtures[0].body:
+        if not isinstance(statement, ast.With):
+            continue
+        for item in statement.items:
+            context = item.context_expr
+            if (
+                isinstance(context, ast.Call)
+                and isinstance(context.func, ast.Name)
+                and context.func.id == "PostgresContainer"
+            ):
+                calls.append(context)
     assert len(calls) == 1, "fixture must make exactly one PostgresContainer call"
     call = calls[0]
     assert len(call.args) == 1 and not call.keywords, "PostgresContainer needs one image argument"
@@ -261,6 +284,21 @@ def test_ci_uses_postgres_service_database() -> None:
         (
             "      postgres:\n        image: postgres:17-alpine\n",
             "PostgresContainer('postgres:17-alpine')\n",
+        ),
+        (
+            "jobs:\n"
+            "  verify:\n"
+            "    env:\n"
+            "      postgres:\n"
+            f"        image: {POSTGRES_IMAGE}\n"
+            "    services:\n"
+            "      postgres:\n"
+            "        image: postgres:17-alpine\n",
+            f"def postgres_url():\n    with PostgresContainer('{POSTGRES_IMAGE}'):\n        pass\n",
+        ),
+        (
+            f"jobs:\n  verify:\n    services:\n      postgres:\n        image: {POSTGRES_IMAGE}\n",
+            f"def unused():\n    with PostgresContainer('{POSTGRES_IMAGE}'):\n        pass\n",
         ),
     ],
 )
