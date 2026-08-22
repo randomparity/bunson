@@ -35,16 +35,16 @@ identity and display name. A membership table expresses the many-to-many claim m
 turning membership into a tenth domain entity.
 
 `AuditLog` records an actor identifier, canonical client class, action, target kind and id,
-JSONB diff summary, and creation time. Actor and target identifiers are deliberately not foreign
+JSON diff summary, and creation time. Actor and target identifiers are deliberately not foreign
 keys: audit rows must survive deletion and can refer to principals/resources introduced later.
 
 `Secret` contains only kind, polymorphic scope kind/id, ciphertext, nonce, key version, creation
 time, and nullable rotation time. It has no plaintext or verifier field. `CredentialVerifier`
-is a separate table containing only verifier hash, algorithm, JSONB scope, expiration,
+is a separate table containing only verifier hash, algorithm, JSON scope, expiration,
 single-use flag, and consumption time; it has no ciphertext, nonce, or key version.
 
 `IdempotencyRecord` stores the documented principal, endpoint, key, fingerprint, response status,
-JSONB response body, and lifetime. A unique constraint on `(principal_id, endpoint, key)` makes
+JSON response body, and lifetime. A unique constraint on `(principal_id, endpoint, key)` makes
 retries converge. Expiration and lookup indexes support later garbage collection and request
 handling without introducing that behavior here.
 
