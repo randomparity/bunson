@@ -27,6 +27,7 @@ detect-secrets, actionlint, zizmor, prek, and just.
 ## File map
 
 - `pyproject.toml`, `uv.lock`: package metadata, exact direct pins, tool configuration.
+- `src/bunson/__init__.py`: minimal importable package and version metadata.
 - `src/bunson/config.py`: runtime settings and cached loader.
 - `src/bunson/database.py`: declarative metadata and async engine factory.
 - `src/bunson/workers.py`: inert lifecycle-owned supervisor seam.
@@ -36,8 +37,6 @@ detect-secrets, actionlint, zizmor, prek, and just.
 - `tests/conftest.py`: isolated Postgres URL and engine fixtures.
 - `tests/test_config.py`, `tests/test_database.py`, `tests/test_app.py`: behavior tests.
 - `tests/test_repository_contract.py`: gate, pin, workflow, and hook contracts.
-- `tests/test_lock_portability.py`: marker, wheel-tag, metadata, and failure behavior.
-- `scripts/check_lock_portability.py`: fail-closed ppc64le wheel audit from ADR 0027.
 - `justfile`: sole definitions of verification commands.
 - `.pre-commit-config.yaml`: prek local hook invoking only `just verify`.
 - `.github/workflows/verify.yml`: pinned setup and Postgres service invoking only the recipe.
@@ -52,33 +51,23 @@ Interfaces: `pyproject.toml` defines package `bunson`, Python floor, groups, and
    required verification arms, exact one-line `just verify` consumers, Psycopg binary pin,
    and absence of `asyncpg` and `uvloop`. Assert locked Python verifiers are invoked through
    `uv run`, while exact native actionlint and zizmor prerequisites remain outside the lock.
-   Add `tests/test_lock_portability.py` with fixed lock-package and artifact metadata
-   fixtures covering Python 3.11/3.13 marker divergence, ppc64le and universal wheels,
-   incompatible-only wheels, sdists, absent and malformed metadata, fetch failure, and the
-   empty exemption map. Every negative case must assert a nonzero result.
-2. Run `uvx --from pytest==9.1.1 pytest -q tests/test_repository_contract.py
-   tests/test_lock_portability.py`; expect missing-manifest assertions and an import failure
-   for the portability module. This bootstrap supplies only the test runner.
+2. Run `uvx --from pytest==9.1.1 pytest -q tests/test_repository_contract.py`; expect
+   missing-manifest assertions. This bootstrap supplies only the test runner.
 3. Add `pyproject.toml` with the exact Global Constraints pins and configure Ruff, ty,
-   pytest, and uv-build. Run `uv lock`; expect a newly generated lock with no resolution
-   error. Inspect lock package names for forbidden dependencies.
+   pytest, and uv-build. Add the minimal `src/bunson/__init__.py` and assert its import in
+   the repository-contract test. Run `uv lock`; expect a newly generated lock with no
+   resolution error. Inspect lock package names for forbidden dependencies.
 4. Add `justfile`, `.pre-commit-config.yaml`, `.github/workflows/verify.yml`,
-   `scripts/check_lock_portability.py`, and README setup. Keep marker and wheel evaluation
-   pure and inject the PyPI fetch boundary so the fixed tests never use the network. Use a
-   Python 3.11/3.13 CI matrix;
+   and README setup. Use a Python 3.11/3.13 CI matrix;
    install pinned uv, just, actionlint, and zizmor outside the lock, with the latter two
-   built from their native sources. The script must read `uv.lock`, fetch PyPI artifact
-   metadata fail-closed, evaluate active markers separately for CPython 3.11 and 3.13 on
-   linux/ppc64le, accept compatible platform wheels or `py3-none-any`, and have an empty
-   exemption mapping.
-   Every active package in the lock, including development groups, must be audited.
-5. Run `uv run pytest -q tests/test_repository_contract.py tests/test_lock_portability.py`;
-   expect all contract and fail-closed portability cases to pass.
-6. Run the portability script and each non-test verification arm; expect exit 0. Commit as
+   built from their native sources.
+5. Run `uv run pytest -q tests/test_repository_contract.py`; expect all contract tests to
+   pass.
+6. Run each non-test verification arm; expect exit 0. Commit as
    `build: establish repository verification contract`.
 
 Acceptance: exact direct pins resolve; CI and prek contain no duplicated verification
-command; the lock excludes forbidden packages and passes the ppc64le audit.
+command; the lock selects Psycopg binary and excludes `asyncpg` and `uvloop`.
 
 ## Task 2: Implement settings and database wiring
 
@@ -132,8 +121,8 @@ Interfaces: no new interfaces; this task proves Tasks 1–3 as one installation.
    same result.
 2. Run `uv run prek install` and `uv run prek run --all-files`; expect the locked prek and
    local `just verify` hook to pass. The repository contract must assert these invocations.
-3. Run `just verify`; expect Ruff, ty, detect-secrets, actionlint, zizmor, portability audit,
-   and pytest all to exit 0.
+3. Run `just verify`; expect Ruff, ty, detect-secrets, actionlint, zizmor, and pytest all to
+   exit 0.
 4. Ensure `.agent/` is ignored. Run steps 4–7 inside one Bash process. Allocate one temporary
    root under `.agent/`, define `cleanup()` to move that root to the desktop trash with
    `gio trash`, and immediately register `trap cleanup EXIT`. Pass its `records` child to

@@ -66,13 +66,13 @@ engine cleanup occurs in a `finally` block.
 
 The project targets Python `>=3.11` as already declared by the architecture design and is
 developed with Python 3.13. Runtime and development dependencies are exactly pinned in
-`pyproject.toml` and transitively locked in `uv.lock`. The ppc64le audit checks every active
-package in that committed lock for CPython 3.11 and 3.13. The lock must contain portable
-Psycopg binary artifacts and contain neither `asyncpg` nor `uvloop`.
+`pyproject.toml` and transitively locked in `uv.lock`. The lock must select Psycopg's
+portable binary distribution and contain neither `asyncpg` nor `uvloop`. Issue #5 owns the
+ppc64le lock-audit enforcement alongside the container build.
 
 `just verify` runs, in order: Ruff lint and format checking, ty type checking, a
-detect-secrets scan over tracked files, actionlint, zizmor, the ppc64le lock audit required
-by ADR 0027, and pytest. Python-based tools with portable wheels are installed from the
+detect-secrets scan over tracked files, actionlint, zizmor, and pytest. Python-based tools
+with portable wheels are installed from the
 locked development group and invoked through `uv run`. Actionlint and zizmor stay outside
 the Python lock because their published artifacts do not support ppc64le; the documented
 prerequisite commands and CI install their exact versions from their native Go and Rust
@@ -110,9 +110,9 @@ workflow, and an HTTP health endpoint.
   only `contents: read`, disables persisted checkout credentials, and pins third-party
   actions to immutable SHAs.
 - Dependency metadata crosses from PyPI into the lock. Exact direct pins, the committed
-  lock, secret scanning, and the ADR 0027 audit of every active locked package govern this
-  boundary. Actionlint and zizmor are exact native-tool pins installed outside the Python
-  lock. Package provenance beyond those controls is out of scope for this issue.
+  lock, and secret scanning govern this boundary here; issue #5 owns enforcement of ADR
+  0027's ppc64le artifact audit. Actionlint and zizmor are exact native-tool pins installed
+  outside the Python lock. Package provenance beyond those controls is out of scope.
 
 Container hardening, production database credentials, authorization, TLS, and deployed
 network exposure are out of scope because issue #4 creates no deployment artifact.
@@ -127,8 +127,8 @@ network exposure are out of scope because issue #4 creates no deployment artifac
   service never begins, and the startup error remains primary when cleanup also fails; the
   health test checks the fixed response.
 - Configuration tests parse `pyproject.toml`, the justfile, workflow, hook config, and lock
-  to prove exact pins, the single-recipe invocation, required verification arms, the
-  lock-wide audit boundary, and the absence of `asyncpg` and `uvloop`.
+  to prove exact pins, the single-recipe invocation, required verification arms, and the
+  absence of `asyncpg` and `uvloop`.
 - A clone of the exact committed branch head, containing no authoring-worktree state,
   installs the frozen environment and passes the full recipe on Python 3.11 and 3.13. The
   existing record checker commands also pass. CI must be green and the PR mergeable.
