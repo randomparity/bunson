@@ -12,13 +12,13 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     env:
-      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/bunson
+      TEST_DATABASE_URL: postgresql+psycopg://postgres@localhost:5432/bunson
     services:
       postgres:
         image: postgres:17-alpine
         env:
           POSTGRES_DB: bunson
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_USER: postgres
         ports:
           - 5432:5432
