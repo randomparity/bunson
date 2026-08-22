@@ -18,6 +18,10 @@ buildx, QEMU, Just, and GitHub Actions.
   `py3-none-any`; missing or malformed artifacts and unlisted source builds fail closed.
 - ADR 0027's exemption list is empty. Any future entry must name package, version constraint,
   accountable reviewer, and ISO expiry date or milestone.
+- Alembic and its Mako/MarkupSafe graph are migration tooling, installed in the default development
+  environment but excluded from production dependencies and images.
+- Pin minimal `uvicorn==0.52.4` as the production ASGI server; do not install `uvicorn[standard]`
+  because ADR 0027 forbids the uvloop dependency that extra may select.
 - Ppc64le test execution remains deferred to M7. This issue builds but never runs the suite under
   emulation.
 - Do not touch models, migrations, or schema tests owned by issue #6.
@@ -25,8 +29,10 @@ buildx, QEMU, Just, and GitHub Actions.
 
 ## File map
 
-- `pyproject.toml`, `uv.lock`: declare and resolve both supported environments; add `packaging` as
-  a direct pinned development dependency used by the audit.
+- `pyproject.toml`, `uv.lock`: declare and resolve both supported environments; add pinned minimal
+  Uvicorn as the runtime server and `packaging` as
+  a direct pinned development dependency used by the audit; move Alembic into a default-installed
+  `migration` dependency group that production excludes.
 - `scripts/audit_ppc64le_lock.py`: select the ppc64le runtime graph and validate locked wheels and
   the explicit exemption schema.
 - `tests/test_ppc64le_lock_audit.py`: focused behavioral tests for graph, wheel, and exemption
@@ -55,8 +61,11 @@ Steps:
 2. Implement TOML validation, normalized-name graph traversal, `packaging.markers.Marker`
    evaluation, and `packaging.utils.parse_wheel_filename` compatibility checks. Keep exemption
    parsing strict and the in-source list empty. Run the focused test; expect all cases to pass.
-3. Add the exact two Linux environment markers and pinned direct development dependency in
-   `pyproject.toml`; run `uv lock`; expect `uv.lock` to change and `uv lock --check` to pass.
+3. Add the exact two Linux environment markers, `uvicorn==0.52.4` as a runtime dependency, and the
+   pinned direct development dependency in `pyproject.toml`. Move Alembic from
+   `project.dependencies` to a named `migration` group and set
+   uv's default groups to `dev` and `migration`; production installation later uses
+   `--no-default-groups`. Run `uv lock`; expect `uv.lock` to change and `uv lock --check` to pass.
 4. Run `uv run python scripts/audit_ppc64le_lock.py`; expect a portable-package count and exit 0.
 5. Commit with `feat: audit ppc64le lock compatibility` after focused tests and `just verify` pass.
 
@@ -78,12 +87,14 @@ Interfaces:
 Steps:
 
 1. Extend repository-contract tests to require a Python 3.11 multi-stage Containerfile, frozen
-   production-only uv sync, literal target list in the verifier, no test command in the build path,
-   and a `verify-container` Just recipe invoked by `verify`. Run the focused contract test; expect
-   failure on absent files and recipe.
+   production-only uv sync using `--no-default-groups`, literal target list in the verifier, no
+   test command in the build path, and a `verify-container` Just recipe invoked by `verify`. Run
+   the focused contract test; expect failure on absent files and recipe.
 2. Add a Containerfile that copies locked metadata before source, performs
-   `uv sync --frozen --no-dev --no-install-project`, installs the project after copying source,
-   and runs the application as a non-root user. Add a Bash verifier with `set -euo pipefail`,
+   `uv sync --frozen --no-default-groups --no-install-project`, repeats
+   `--no-default-groups` when installing the project, and runs the application as a non-root user.
+   Set the runtime command to Uvicorn's `--factory` mode for `bunson.app:create_app` and bind on all
+   container interfaces. Add a Bash verifier with `set -euo pipefail`,
    actionable Docker/buildx prerequisite errors, and sequential `--platform`/`--load` builds for
    amd64 and ppc64le. Add `audit-ppc64le-lock` and `verify-container` recipes; include both in the
    existing `verify` recipe.
