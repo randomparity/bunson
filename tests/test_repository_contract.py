@@ -18,6 +18,7 @@ VALID_WORKFLOW_SNIPPET = (
     f"jobs:\n  verify:\n    services:\n      postgres:\n        image: {POSTGRES_IMAGE}\n"
 )
 VALID_CONFTEST_SNIPPET = (
+    "@pytest.fixture\n"
     f"def postgres_url():\n    with PostgresContainer('{POSTGRES_IMAGE}'):\n        pass\n"
 )
 PYTHON_PINS = {
@@ -85,14 +86,38 @@ def postgres_fixture_image(conftest: str) -> str:
         if isinstance(node, ast.FunctionDef) and node.name == "postgres_url"
     ]
     assert len(fixtures) == 1, "module must define exactly one postgres_url fixture"
+    fixture = fixtures[0]
+    decorators = [
+        decorator.func if isinstance(decorator, ast.Call) else decorator
+        for decorator in fixture.decorator_list
+    ]
+    assert any(
+        isinstance(decorator, ast.Attribute)
+        and isinstance(decorator.value, ast.Name)
+        and decorator.value.id == "pytest"
+        and decorator.attr == "fixture"
+        for decorator in decorators
+    ), "postgres_url must be decorated with pytest.fixture"
     calls = [
-        node
-        for node in ast.walk(fixtures[0])
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "PostgresContainer"
+        item.context_expr
+        for statement in fixture.body
+        if isinstance(statement, ast.With)
+        for item in statement.items
+        if isinstance(item.context_expr, ast.Call)
+        and isinstance(item.context_expr.func, ast.Name)
+        and item.context_expr.func.id == "PostgresContainer"
     ]
     assert len(calls) == 1, "fixture must make exactly one PostgresContainer call"
+    all_container_calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and (
+            (isinstance(node.func, ast.Name) and node.func.id == "PostgresContainer")
+            or (isinstance(node.func, ast.Attribute) and node.func.attr == "PostgresContainer")
+        )
+    ]
+    assert all_container_calls == calls, "module must have no other PostgresContainer calls"
     call = calls[0]
     assert len(call.args) == 1 and not call.keywords, "PostgresContainer needs one image argument"
     image = call.args[0]
@@ -276,7 +301,7 @@ def test_ci_uses_postgres_service_database() -> None:
         (VALID_WORKFLOW_SNIPPET, "value = 1\n", "exactly one postgres_url fixture"),
         (
             VALID_WORKFLOW_SNIPPET,
-            "def postgres_url():\n"
+            "@pytest.fixture\ndef postgres_url():\n"
             "    with PostgresContainer('one'):\n"
             "        pass\n"
             "    with PostgresContainer('two'):\n"
@@ -285,19 +310,22 @@ def test_ci_uses_postgres_service_database() -> None:
         ),
         (
             VALID_WORKFLOW_SNIPPET,
-            "def postgres_url():\n    with PostgresContainer(POSTGRES_IMAGE):\n        pass\n",
+            "@pytest.fixture\ndef postgres_url():\n"
+            "    with PostgresContainer(POSTGRES_IMAGE):\n        pass\n",
             "string literal",
         ),
         (
             VALID_WORKFLOW_SNIPPET,
-            "def postgres_url():\n    with PostgresContainer('postgres:17-alpine@sha256:"
+            "@pytest.fixture\ndef postgres_url():\n"
+            "    with PostgresContainer('postgres:17-alpine@sha256:"
             + "0" * 64
             + "'):\n        pass\n",
             "images must match",
         ),
         (
             "jobs:\n  verify:\n    services:\n      postgres:\n        image: postgres:17-alpine\n",
-            "def postgres_url():\n    with PostgresContainer('postgres:17-alpine'):\n"
+            "@pytest.fixture\ndef postgres_url():\n"
+            "    with PostgresContainer('postgres:17-alpine'):\n"
             "        pass\n",
             "assert 'postgres:17-alpine'",
         ),
@@ -324,6 +352,20 @@ def test_ci_uses_postgres_service_database() -> None:
             + "    if enabled:\n"
             + "        with PostgresContainer('postgres:17-alpine'):\n"
             + "            pass\n",
+            "no other PostgresContainer calls",
+        ),
+        (
+            VALID_WORKFLOW_SNIPPET,
+            f"def postgres_url():\n    with PostgresContainer('{POSTGRES_IMAGE}'):\n        pass\n",
+            "decorated with pytest.fixture",
+        ),
+        (
+            VALID_WORKFLOW_SNIPPET,
+            "@pytest.fixture\ndef postgres_url():\n"
+            f"    if False:\n        with PostgresContainer('{POSTGRES_IMAGE}'):\n"
+            "            pass\n"
+            "    with tc.PostgresContainer('postgres:17-alpine'):\n"
+            "        pass\n",
             "exactly one PostgresContainer call",
         ),
     ],
