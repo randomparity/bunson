@@ -16,7 +16,12 @@ def validate_database_url(database_url: str) -> str:
         raise ValueError("database_url must be a valid SQLAlchemy URL") from error
     if url.drivername != PSYCOPG_DRIVER:
         raise ValueError("database_url must use the postgresql+psycopg driver")
-    if not url.host or any(character.isspace() for character in url.host):
+    if (
+        not url.host
+        or any(character.isspace() for character in url.host)
+        or "[" in url.host
+        or "]" in url.host
+    ):
         raise ValueError("database_url must include a valid host")
     if not url.database:
         raise ValueError("database_url must include a database name")

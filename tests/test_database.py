@@ -41,6 +41,8 @@ def test_database_factory_rejection_does_not_leak_credentials() -> None:
     [
         "postgresql+psycopg://",
         "postgresql+psycopg://bad host/bunson",
+        "postgresql+psycopg://[bad/bunson",
+        "postgresql+psycopg://]/bunson",
         "postgresql+psycopg://localhost/",
     ],
 )

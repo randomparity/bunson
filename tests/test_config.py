@@ -28,6 +28,12 @@ def test_settings_read_database_url_from_environment(monkeypatch: pytest.MonkeyP
     assert load_settings().database_url == database_url
 
 
+def test_settings_accept_bracketed_ipv6_host() -> None:
+    database_url = "postgresql+psycopg://[::1]/bunson"
+
+    assert Settings(database_url=database_url).database_url == database_url
+
+
 def test_settings_loader_is_cached_until_explicitly_cleared(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -57,6 +63,8 @@ def test_settings_reject_wrong_driver_without_leaking_credentials() -> None:
     [
         "postgresql+psycopg://",
         "postgresql+psycopg://bad host/bunson",
+        "postgresql+psycopg://[bad/bunson",
+        "postgresql+psycopg://]/bunson",
         "postgresql+psycopg://localhost/",
     ],
 )
