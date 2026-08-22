@@ -1991,7 +1991,10 @@ STUB
   cp "$CHECKER" "$d/.github/scripts/check-records.sh"
   mkdir -p "$d/.github/scripts/profiles"
   cp "$SCRIPT_DIR/profiles/debt.sh" "$d/.github/scripts/profiles/"
-  run_case "run outside any git repository" 1 E-ROOT-UNRESOLVED "$d" BASE_SHA=
+  # A caller may deliberately place SCRATCH under an ignored repository directory. Keep this
+  # fixture outside that parent repository as well as outside any repository it creates.
+  run_case "run outside any git repository" 1 E-ROOT-UNRESOLVED "$d" BASE_SHA= \
+    GIT_CEILING_DIRECTORIES="$SCRATCH"
   # The probe's own line, kept rather than sent to /dev/null. Asserted as "a line the gate
   # did not write" instead of against git's wording, which is git's to change.
   printf '  %-4s %-44s ' "" "git's line survives the root probe"
@@ -3064,7 +3067,9 @@ STUB
   cp "$SCRIPT_DIR/migrate-records.sh" "$d/.github/scripts/migrate-records.sh"
   chmod +x "$d/.github/scripts/migrate-records.sh"
   cp "$SCRIPT_DIR/profiles/debt.sh" "$d/.github/scripts/profiles/debt.sh"
-  run_migrator "migrator run outside any git repository" 1 E-ROOT-UNRESOLVED "$d"
+  # Match the checker fixture above when caller-owned scratch lives below a repository.
+  GIT_CEILING_DIRECTORIES="$SCRATCH" \
+    run_migrator "migrator run outside any git repository" 1 E-ROOT-UNRESOLVED "$d"
   printf '  %-4s %-44s ' "" "git's line survives the root probe"
   expect_match "$d.merr" "git's diagnostic reached the operator" \
     "git's diagnostic was discarded" -v '^error: '
