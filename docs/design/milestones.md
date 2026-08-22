@@ -31,8 +31,9 @@ implementing them as originally written would produce code that has to be torn o
 - API substrate that is expensive to retrofit: `/api/v1` prefix, UUIDv7 ids,
   `Idempotency-Key` middleware (ADRs 0019–0021).
 - `SecretStore` with encrypted columns (ADR 0014).
-- hmc-mcp pinned by tag, the unsupported-surface manifest, and the CI test that fails
-  on any import of a symbol whose body calls `asyncio.run()` (ADR 0001).
+- hmc-mcp pinned by tag (needs hmc-mcp#382), the unsupported-surface manifest, and
+  the CI test that fails on any import of a symbol whose body calls `asyncio.run()`
+  (ADR 0001).
 - `FakeProvider` skeleton and the provider contract-suite harness (ADR 0006).
 - REST: `/whoami`, `/auth/token`, `/users`, `/groups`, `/zones`.
 - Exit: an agent (client-credentials) and a human (device flow) both authenticate and
@@ -46,9 +47,10 @@ implementing them as originally written would produce code that has to be torn o
 - **HmcProvider.reconcile** over `hmc_mcp.api`: CECs, LPARs, CPU/MEM capacity, SR-IOV
   adapters/ports, VIOS storage.
 - Ownership detection: stamp-or-UUID-correlation, re-stamp on interrupted stamp, bulk
-  per-CEC description reads (ADR 0002). **Blocked on the upstream question of whether
-  the LPAR description is readable over REST** — that must be answered against live
-  hardware before this code is written, not after.
+  per-CEC description reads (ADR 0002). **Blocked on hmc-mcp#374**, the question of
+  whether the LPAR description is readable over REST — it must be answered against
+  live hardware before this code is written, not after. The bulk read is
+  hmc-mcp#375.
 - HMC session strategy: one session per reconciler pass, per-backend semaphore,
   `verify_ssl=True`, explicit config construction (ADR 0004).
 - x86 static registration endpoint + IPMI reachability heartbeat.
@@ -74,6 +76,8 @@ implementing them as originally written would produce code that has to be torn o
 
 ## M3 — Dynamic provisioning: NIM path (weeks 8–13) — *the critical deliverable*
 
+- Upstream prerequisites: async install and job polling (hmc-mcp#366, #364), async
+  DLPAR (#365), and a supported re-stamp operation (#376).
 - SystemSpec validation with `schema_version` and the up-converter (ADR 0025);
   Request model; Image registry (NIM variant).
 - `IpamProvider` seam with **`pool` mode only**; `AddressAllocation` leasing, and the
@@ -110,8 +114,8 @@ most of it is load-bearing for provisioning.
   generation, bunson-agent v1 (enroll, install-complete callback, protocol version —
   ADR 0018), boot-order management.
 - Spec coverage for SR-IOV logical ports, dedicated PCIe slots, NPIV vFC adapters;
-  multi-NIC placement. **Depends on upstream live-hardware proof of PCIe assignment**,
-  which has mocked coverage only.
+  multi-NIC placement. **Depends on hmc-mcp#217**, live-hardware proof of PCIe
+  assignment, which has mocked coverage only today.
 - Failure handling per provisioning.md (deadlines, undo, debug windows).
 - Exit: same request flow over ISO install; SR-IOV-port-bearing LPARs created and
   released cleanly.

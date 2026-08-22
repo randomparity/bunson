@@ -119,6 +119,19 @@ non-goals and provisioning.md, Diagnosis floor.
   forbids importing any hmc-mcp symbol whose body calls `asyncio.run()`.
   hmc-mcp is unpublished and untagged, so the dependency is pinned by git tag.
 
+  Each manifest entry has an owning upstream issue, and the entry is deleted
+  when the issue closes:
+
+  | Unsupported surface | Retired by | Blocks |
+  |---|---|---|
+  | Install composition (`install_lpar_job` + `submit_job`) | hmc-mcp#366 | M3 |
+  | Job polling (`wait_for_submitted_job`, `wait_for_job`) | hmc-mcp#364 | M3 |
+  | DLPAR reimplementation | hmc-mcp#365 | M3 |
+  | `set_lpar_description` / re-stamp | hmc-mcp#376 | M3 |
+  | Optical media (mount/unmount/list) | hmc-mcp#362, #363 | M4 |
+  | Bulk ownership read | hmc-mcp#375 | M1 |
+  | Tagged release to pin against | hmc-mcp#382 | M0 CI |
+
   Long-running HMC jobs are polled by Bunson against a job identifier
   persisted on `provisioning_job`, never by holding an open client for the
   duration — an install runs 30–90 minutes and must survive a worker restart,
@@ -169,6 +182,12 @@ settings model that otherwise falls back to ambient `HMC_*` environment
 variables for anything unset, which would silently bleed one backend's
 configuration into another.
 
+Three upstream fixes support this pattern rather than change it: hmc-mcp#378
+(validate the Logoff response, so a per-flow client cannot leak HMC sessions
+silently), #379 (surface insecure TLS as an audit event rather than a warning
+nobody reads), and #368 (a documented environment-isolated config
+construction).
+
 ### Ownership stamping
 
 Every dynamically created LPAR gets an ownership stamp in its HMC
@@ -193,7 +212,9 @@ live-migrate a Bunson-reserved system mid-recipe without being refused.
 Two consequences: Bunson checks the stamp itself before every unguarded
 mutation it performs, and it treats the resulting states as the host-loss
 class already defined in provisioning.md — a reserved system that moves or
-loses power under it aborts the recipe rather than reporting a pass.
+loses power under it aborts the recipe rather than reporting a pass. Closing
+the gap upstream is hmc-mcp#369 (epic): the classification rule is #370, and
+power, storage/adapters and LPM are #371, #372 and #373.
 
 Mechanics: `create_and_stamp_lpar` writes only the bare
 `[hmc-mcp owner:…]` token; Bunson appends its `bunson:<job-id>:<principal>`
@@ -228,11 +249,14 @@ invocation — so the naive pass is one HMC login per LPAR per sweep, which does
 not survive a real lab. The reconciler instead issues one bulk
 `lssyscfg -r lpar -m <system> -F name,description` per CEC per pass and caches
 stamps in Postgres, re-verifying over SSH only immediately before a mutation.
-*Open upstream question:* one hmc-mcp code path reads a `description` field
-from the REST LPAR resource while its own ADR and SSH helper both state the
-field is not exposed over REST. If REST works, this whole SSH path collapses
-to a cheap bulk read. M1 must not be built until that is settled against live
-hardware.
+*Open upstream question (hmc-mcp#374):* one hmc-mcp code path reads a
+`description` field from the REST LPAR resource while its own ADR and SSH
+helper both state the field is not exposed over REST. If the ADR is right, a
+reconciler built on the REST field sees `None` for every partition and
+classifies the whole estate as foreign — silently. If REST works, this SSH path
+collapses to a cheap bulk read. Either answer is workable; **M1 must not be
+built until it is settled against live hardware.** The bulk read itself is
+hmc-mcp#375.
 
 ## Failure model
 

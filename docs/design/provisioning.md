@@ -18,7 +18,7 @@ drives it, hmc-mcp supplies the HMC operations.
    cannot be called from the API's event loop, and offers no async equivalent
    at any layer, so Bunson drives the resource-change document against
    `HMCClient.modify_logical_partition` itself until upstream extracts one
-   (see architecture.md, BackendProvider protocol).
+   (hmc-mcp#365; see architecture.md, BackendProvider protocol).
 3. Address acquisition — the zone's `IpamProvider` allocates an address on each
    `Network` the spec's nics resolve to, creating the `AddressAllocation` row
    before the address is used and recording its release as the step's undo hint
@@ -42,7 +42,9 @@ lpp_source, no bosinst resource, and defines no client; it assumes the NIM
 master already has this machine defined with its resources allocated. Since
 Bunson creates LPARs that did not exist a minute ago, something must do that
 NIM-side work per install, and it is Bunson (see overview.md non-goals and
-`NimProvider` below).
+`NimProvider` below). The prerequisite contract is being documented upstream as
+hmc-mcp#380, and hmc-mcp#381 checks whether the HMC's job in fact accepts more
+than those six parameters — if it does, `NimProvider` shrinks.
 
 1. **NIM preflight** — `NimProvider` connects to the image's NIM master over
    SSH and verifies reachability and that the image's SPOT and lpp_source
@@ -72,9 +74,10 @@ cannot host `mkvterm`. Building bounded console capture is real work with real
 hazards (one vterm per partition, a leaked session blocks the operator's own
 console, stray stdin acts on a partition sitting at a firmware prompt) — it is
 prototyped in Bunson against live hardware before anything is promised, and
-`console_url` returns `None` for HmcProvider until then. This is stated plainly
-because opaque install timeouts are the hardest failure class in the system and
-nobody should design a UI or a runbook assuming a console exists.
+`console_url` returns `None` for HmcProvider until then (hmc-mcp#385 tracks
+upstreaming it once proven). This is stated plainly because opaque install
+timeouts are the hardest failure class in the system and nobody should design a
+UI or a runbook assuming a console exists.
 
 ### Install method B: ISO + cloud-init (D2)
 
@@ -95,7 +98,8 @@ The attach and eject steps use upstream's optical-media operations
 (`mount_optical_media`, `unmount_optical_media`, `list_optical_mappings`).
 These are shipped and async but are **not exported** from `hmc_mcp.api` — an
 upstream manifest drift, not a design choice — so they enter Bunson's
-unsupported-surface manifest and their export is an M4 prerequisite.
+unsupported-surface manifest and their export is an M4 prerequisite
+(hmc-mcp#362 resolves a duplicated operation first, then #363 exports them).
 
 ### Deprovisioning
 

@@ -46,6 +46,13 @@ Bunson's CI asserts the coupling rather than assuming it: import-path discipline
 against the manifest, presence of each consumed symbol in `hmc_mcp.api.__all__`, no
 imports of anything whose body calls `asyncio.run()`, and a version floor.
 
+The upstream work Bunson depends on is filed and tracked: hmc-mcp#361 is the facade
+completeness epic (#362–#368), #369 the ownership-guard epic (#370–#373), and #374,
+#375, #376, #382, #383 and #384 the standalone items. The per-symbol mapping and the
+milestone each blocks are in architecture.md's unsupported-surface manifest, and an
+entry is deleted when its issue closes — the manifest is a burn-down list, not a
+permanent allowance.
+
 ## Data lifecycle
 
 `RetentionClass` is a named policy attached to a Job (`results_ttl`, `logs_ttl`,
