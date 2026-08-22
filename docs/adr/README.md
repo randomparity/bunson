@@ -9,7 +9,7 @@ a section already said. Retire a decision by adding a banner beneath its status 
 rather than editing the decision:
 
 ```markdown
-> **Superseded by [0007](0007-slug.md)** (YYYY-MM-DD)
+> **Superseded by [NNNN](NNNN-slug.md)** (YYYY-MM-DD)
 ```
 
 Each record carries Status, Context, Decision, Consequences, and Considered &

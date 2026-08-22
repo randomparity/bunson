@@ -6,7 +6,7 @@ them.
 
 ## Zones
 
-A **Zone** is the unit of network and hardware heterogeneity. A `Site` is an
+A **Zone** is the unit of network and hardware heterogeneity (ADR 0005). A `Site` is an
 organisational grouping above it (a lab, a building); a zone is where the facts that
 change provisioning actually live. A site contains many zones, and a zone may span
 sites where a stretched L2 domain does.

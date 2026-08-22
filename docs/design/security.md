@@ -35,8 +35,9 @@ should not grow a second until one is actually deployed.
 
 Agent enrollment tokens, agent system-bound credentials, reservation handover tokens
 and the break-glass admin secret are **not** stored — only a hash verifier is
-(`CredentialVerifier`, deliberately a different entity from `Secret` so
-"cannot be decrypted" is structural rather than a convention someone can break).
+(ADR 0015). That verifier is `CredentialVerifier`, deliberately a different entity
+from `Secret` so "cannot be decrypted" is structural rather than a convention someone
+can break.
 Issuance is the only time the value exists. A lost token is re-issued, never
 recovered; there is no "show me the token" endpoint, and adding one would be a
 security regression rather than a feature.
