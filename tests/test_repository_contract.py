@@ -116,6 +116,9 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
     assert '["3.11", "3.13"]' in workflow
     assert "uv sync --frozen" in readme
     assert "just verify" in readme
+    assert "astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d" in workflow
+    assert "version: 0.12.1" in workflow
+    assert "astral.sh/uv/install.sh" not in workflow
 
 
 def test_ci_uses_postgres_service_database() -> None:

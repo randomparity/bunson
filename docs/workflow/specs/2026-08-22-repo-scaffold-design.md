@@ -108,7 +108,8 @@ workflow, and an HTTP health endpoint.
   milestones.
 - Pull-request code controls test execution in CI. The workflow uses no secrets, grants
   only `contents: read`, disables persisted checkout credentials, and pins third-party
-  actions to immutable SHAs.
+  actions to immutable SHAs. The official uv setup action is pinned to a full commit SHA
+  and installs the exact uv version; CI never pipes a mutable remote installer into a shell.
 - Dependency metadata crosses from PyPI into the lock. Exact direct pins, the committed
   lock, and secret scanning govern this boundary here; issue #5 owns enforcement of ADR
   0027's ppc64le artifact audit. Actionlint and zizmor are exact native-tool pins installed
