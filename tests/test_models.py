@@ -1,9 +1,13 @@
+import pytest
 from sqlalchemy import CheckConstraint, UniqueConstraint
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.sql.schema import CallableColumnDefault
 
 from bunson.database import Base
 from bunson.identifiers import uuid7
-from bunson.models import CredentialVerifier, Secret
+from bunson.models import CredentialVerifier, Secret, Site
+
+UUID_VERSION = 7
 
 EXPECTED_TABLES = {
     "sites",
@@ -86,3 +90,19 @@ def test_every_entity_uses_uuid7_default() -> None:
         assert column.primary_key
         assert isinstance(column.default, CallableColumnDefault)
         assert getattr(column.default.arg, "__wrapped__", None) is uuid7
+
+
+@pytest.mark.asyncio
+async def test_insert_assigns_uuid7_identifier(postgres_engine: AsyncEngine) -> None:
+    async with postgres_engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    try:
+        async with AsyncSession(postgres_engine) as session:
+            site = Site(name="lab-a", timezone="UTC", contact=None)
+            session.add(site)
+            await session.flush()
+
+            assert site.id.version == UUID_VERSION
+    finally:
+        async with postgres_engine.begin() as connection:
+            await connection.run_sync(Base.metadata.drop_all)

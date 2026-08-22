@@ -3,7 +3,11 @@ import pathlib
 import subprocess
 import sys
 
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, inspect
+
+from bunson.database import Base
 
 ROOT = pathlib.Path(__file__).parents[1]
 
@@ -54,6 +58,8 @@ def test_core_migration_upgrades_and_downgrades_empty_database(postgres_url: str
         }
         backend_foreign_keys = schema.get_foreign_keys("backends")
         assert any(key["referred_table"] == "zones" for key in backend_foreign_keys)
+        with engine.connect() as connection:
+            assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
     finally:
         engine.dispose()
 
