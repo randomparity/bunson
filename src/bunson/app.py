@@ -14,10 +14,10 @@ def create_app(supervisor: WorkerSupervisor | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         try:
             await worker_supervisor.start()
-        except Exception as startup_error:
+        except BaseException as startup_error:
             try:
                 await worker_supervisor.stop()
-            except Exception as cleanup_error:
+            except BaseException as cleanup_error:
                 startup_error.add_note(f"Supervisor cleanup also failed: {cleanup_error}")
             raise
 
