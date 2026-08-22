@@ -1,0 +1,38 @@
+name: Verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38  # v5.4.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install pinned tools
+        env:
+          UV_VERSION: 0.12.1
+          JUST_VERSION: 1.57.0
+          ACTIONLINT_VERSION: 1.7.12
+          ZIZMOR_VERSION: 1.29.0
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          cargo install --locked --version "$JUST_VERSION" just
+          go install "github.com/rhysd/actionlint/cmd/actionlint@v$ACTIONLINT_VERSION"
+          cargo install --locked --version "$ZIZMOR_VERSION" zizmor
+      - name: Install locked environment
+        run: uv sync --frozen --python "${{ matrix.python-version }}"
+      - name: Verify repository
+        run: just verify

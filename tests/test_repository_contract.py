@@ -1,0 +1,124 @@
+import importlib
+import pathlib
+import re
+import tomllib
+from typing import Any
+
+import pytest
+
+ROOT = pathlib.Path(__file__).parents[1]
+PYTHON_PINS = {
+    "fastapi": "0.141.1",
+    "sqlalchemy": "2.0.52",
+    "alembic": "1.19.1",
+    "pydantic-settings": "2.15.0",
+    "psycopg": "3.3.4",
+    "pytest": "9.1.1",
+    "pytest-asyncio": "1.4.0",
+    "testcontainers": "4.15.0",
+    "httpx": "0.28.1",
+    "ruff": "0.16.4",
+    "ty": "0.0.73",
+    "detect-secrets": "1.5.0",
+    "prek": "0.4.14",
+    "uv-build": "0.12.5",
+}
+
+
+def read_required(path: str) -> str:
+    target = ROOT / path
+    assert target.is_file(), f"required repository file is missing: {path}"
+    return target.read_text()
+
+
+def dependency_map(config: dict[str, Any]) -> dict[str, str]:
+    project = config["project"]
+    dependencies = list(project["dependencies"])
+    groups = config["dependency-groups"]
+    dependencies.extend(groups["dev"])
+    return {
+        re.split(r"[\[<>=!~; ]", requirement, maxsplit=1)[0].lower(): requirement
+        for requirement in dependencies
+    }
+
+
+def test_python_package_contract() -> None:
+    config = tomllib.loads(read_required("pyproject.toml"))
+    project = config["project"]
+    assert project["name"] == "bunson"
+    assert project["requires-python"] == ">=3.11"
+    assert config["build-system"]["build-backend"] == "uv_build"
+
+    dependencies = dependency_map(config)
+    for name, version in PYTHON_PINS.items():
+        if name == "psycopg":
+            continue
+        assert dependencies[name] == f"{name}=={version}"
+    assert dependencies["psycopg"] == "psycopg[binary]==3.3.4"
+    assert "asyncpg" not in dependencies
+    assert "uvloop" not in dependencies
+    assert {"ruff", "ty", "pytest"} <= config["tool"].keys()
+
+    package = importlib.import_module("bunson")
+    assert package.__version__ == "0.1.0"
+
+
+def test_lock_uses_psycopg_binary_and_excludes_forbidden_packages() -> None:
+    lock = tomllib.loads(read_required("uv.lock"))
+    names = {package["name"] for package in lock["package"]}
+    assert {"psycopg", "psycopg-binary"} <= names
+    assert names.isdisjoint({"asyncpg", "uvloop"})
+
+
+def test_justfile_owns_all_verification_commands() -> None:
+    justfile = read_required("justfile")
+    verify = justfile.split("verify:", maxsplit=1)[1]
+    expected = (
+        "uv run ruff check .",
+        "uv run ruff format --check .",
+        "uv run ty check",
+        "uv run detect-secrets scan $(git ls-files)",
+        "actionlint",
+        "zizmor .github/workflows/",
+        "uv run pytest -q",
+    )
+    positions = [verify.index(command) for command in expected]
+    assert positions == sorted(positions)
+
+
+@pytest.mark.parametrize("consumer", [".pre-commit-config.yaml", ".github/workflows/verify.yml"])
+def test_gate_consumer_invokes_only_shared_recipe(consumer: str) -> None:
+    text = read_required(consumer)
+    command_lines = [line.strip() for line in text.splitlines() if "just verify" in line]
+    assert command_lines in (["entry: just verify"], ["run: just verify"])
+    forbidden = (
+        "uv run ruff",
+        "uv run ty check",
+        "uv run detect-secrets",
+        "uv run pytest",
+        "run: actionlint",
+        "run: zizmor",
+    )
+    without_recipe = text.replace("just verify", "")
+    assert not any(command in without_recipe for command in forbidden)
+
+
+def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
+    workflow = read_required(".github/workflows/verify.yml")
+    readme = read_required("README.md")
+    for version in ("1.7.12", "1.29.0"):
+        assert version in workflow
+        assert version in readme
+    assert "go install" in workflow
+    assert "cargo install" in workflow
+    assert '["3.11", "3.13"]' in workflow
+    assert "uv sync --frozen" in readme
+    assert "just verify" in readme
+
+
+def test_prek_fresh_checkout_commands_are_documented_and_hook_is_local() -> None:
+    config = read_required(".pre-commit-config.yaml")
+    readme = read_required("README.md")
+    assert "repo: local" in config
+    assert "uv run prek install" in readme
+    assert "uv run prek run --all-files" in readme

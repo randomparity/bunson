@@ -1,0 +1,46 @@
+[build-system]
+requires = ["uv-build==0.12.5"]
+build-backend = "uv_build"
+
+[project]
+name = "bunson"
+version = "0.1.0"
+description = "A control plane for provisioning and testing IBM Power systems"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "alembic==1.19.1",
+  "fastapi==0.141.1",
+  "pydantic-settings==2.15.0",
+  "psycopg[binary]==3.3.4",
+  "sqlalchemy==2.0.52",
+]
+
+[dependency-groups]
+dev = [
+  "detect-secrets==1.5.0",
+  "httpx==0.28.1",
+  "prek==0.4.14",
+  "pytest==9.1.1",
+  "pytest-asyncio==1.4.0",
+  "ruff==0.16.4",
+  "testcontainers==4.15.0",
+  "ty==0.0.73",
+  "uv-build==0.12.5",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+extend-exclude = [".agent", "docs"]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["B", "C4", "E", "F", "I", "PERF", "PL", "RUF", "S", "SIM", "UP"]
+ignore = ["S101"]
+
+[tool.ty.environment]
+python-version = "3.11"
+root = ["./src"]
