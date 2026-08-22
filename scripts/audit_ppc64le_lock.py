@@ -112,18 +112,32 @@ def _walk_dependencies(
     root: dict[str, Any], by_name: dict[str, list[dict[str, Any]]]
 ) -> list[dict[str, Any]]:
     selected: dict[tuple[str, str], dict[str, Any]] = {}
-    queue = deque(root.get("dependencies", []))
+    queue = deque(_dependencies(root))
     while queue:
         dependency = queue.popleft()
-        if not isinstance(dependency, dict) or not _dependency_is_active(dependency):
+        if not _dependency_is_active(dependency):
             continue
         package = _resolve_dependency(dependency, by_name)
         key = (canonicalize_name(package["name"]), str(package.get("version", "")))
         if key in selected:
             continue
         selected[key] = package
-        queue.extend(package.get("dependencies", []))
+        queue.extend(_dependencies(package))
     return list(selected.values())
+
+
+def _dependencies(package: dict[str, Any]) -> list[dict[str, Any]]:
+    pin = f"{canonicalize_name(package['name'])}=={package.get('version', '')}"
+    dependencies = package.get("dependencies", [])
+    if not isinstance(dependencies, list):
+        raise ValueError(f"{pin}: dependencies must be a list")
+    for dependency in dependencies:
+        if not isinstance(dependency, dict):
+            raise ValueError(f"{pin}: malformed dependency edge")
+        name = dependency.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"{pin}: malformed dependency edge")
+    return dependencies
 
 
 def _resolve_dependency(

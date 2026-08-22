@@ -116,6 +116,21 @@ def test_rejects_missing_ppc64le_environment() -> None:
         audit_lock(pyproject.replace("ppc64le", "aarch64"), lock, today=date(2026, 8, 22))
 
 
+@pytest.mark.parametrize(
+    ("lock_edit", "message"),
+    [
+        ('dependencies = ["demo"]', "fixture==1.0: malformed dependency edge"),
+        ('dependencies = "demo"', "fixture==1.0: dependencies must be a list"),
+    ],
+)
+def test_rejects_malformed_dependency_graph(lock_edit: str, message: str) -> None:
+    pyproject, lock = project(registry_package(PURE_WHEEL))
+    malformed = lock.replace('dependencies = [{ name = "demo" }]', lock_edit)
+
+    with pytest.raises(ValueError, match=message):
+        audit_lock(pyproject, malformed, today=date(2026, 8, 22))
+
+
 def test_exemptions_require_accountability_and_expiry() -> None:
     malformed = Exemption("demo", "==1.0", "", "2026-09-01")
     expired = Exemption("demo", "==1.0", "reviewer", "2026-08-21")
