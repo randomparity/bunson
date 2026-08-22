@@ -57,7 +57,8 @@ When several candidates exist, order by:
 3. Packing heuristic for ephemeral creation: prefer the fullest CEC that still
    fits (best-fit) to keep emptier CECs available for large requests.
 4. Anti-affinity: recipes in one RecipeSet never share a CEC unless the spec's
-   `affinity_group` opts in.
+   `affinity_group` opts in. Single-CEC labs: multi-host RecipeSets must set
+   `affinity_group` to be schedulable at all (M5's two-host exit uses this).
 
 Placement produces a concrete plan (CEC, CPU mode/units, MEM, port assignments)
 which is validated by `BackendProvider.can_satisfy` immediately before
@@ -75,18 +76,23 @@ receives a new system-bound credential in exchange (the old credential is
 revoked at that exchange). The agent then re-fetches the new
 principal's per-reservation SSH keys and seed data from Bunson's asset
 endpoint. The idle-in-pool window is bounded: the watchdog revokes a
-still-unexchanged agent credential (default 24h, config) after release, so
-no released tenant retains access indefinitely. A token never delivered
-(including after watchdog revocation), or a failed, refused, or unreachable
-handover, falls back to full reprovisioning. This is what makes persistent
-reuse compatible with runner-mode SSH access without leaking one tenant's
-secrets — or access — to the next.
+still-unexchanged agent credential (per-pool config, default 7 days) after
+release, so no released tenant retains access indefinitely; a match after
+expiry falls back to full reprovisioning. A token never collected, or a
+failed, refused, or unreachable handover, also falls back to full
+reprovisioning. This is what makes persistent reuse compatible with
+runner-mode SSH access without leaking one tenant's secrets — or access —
+to the next.
 
 Trust boundary: credential-clean reuse assumes the reserved system's OS and
-agent were not compromised during the previous reservation — a rooted OS
-invalidates any handover. Pools can set `reuse: reprovision-always` to
-skip handover entirely; any compromise suspicion routes to the
-reprovisioning fallback.
+agent were not compromised during the previous reservation. A tenant with
+root can exfiltrate the agent's system-bound credential and use it to collect
+a future handover exchange on this same system; credentials are worthless on
+any other system, every such exchange is audit-logged, and the exposure is
+bounded by the idle window — but it is not preventable without hardware
+attestation, which is out of scope for MVP. Pools serving mutually distrustful
+tenants should set `reuse_policy: reprovision-always` to skip handover
+entirely; any compromise suspicion routes to the reprovisioning fallback.
 
 ## Multi-host RecipeSets
 

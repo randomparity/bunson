@@ -102,7 +102,8 @@ client class `agent-system` in AuditLog.
 
 **Duties.**
 1. Enrolls with a per-install token (minted at install-job creation,
-   single-use, short TTL).
+   single-use; TTL covers the full install deadline — per-image config,
+   default 2h).
 2. Reports install-complete and heartbeat (uptime, kernel, detected
    hardware deltas — feeds inventory events for x86 disks/NICs).
 3. For recipes: pulls tmt plan refs, streams logs/results (or hands off to a

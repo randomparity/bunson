@@ -103,7 +103,10 @@ Beaker's hierarchy, trimmed:
   (`view`, `reserve`, `provision`, `control`, `edit_system`, `edit_policy`,
   `loan_self`, `loan_any`) to user/group/everyone; policies attach per
   LogicalSystem, per **SystemPool** (ad-hoc group of systems whose policy
-  unions into the effective policy — settled decision **D9**, overview.md),
+  unions into the effective policy — settled decision **D9**, overview.md —
+  and which carries `reuse_policy`: `handover` (default) or
+  `reprovision-always`, governing persistent-reuse handover; see
+  scheduling.md),
   and per **Backend** (carries only the `provision` grant — the
   authorization for creating systems on that backend's capacity).
 - **AuditLog** — actor principal, client class from the canonical
