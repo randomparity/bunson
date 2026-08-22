@@ -8,7 +8,7 @@
     CLI ───────────┤
     MCP server ────┤──►  bunson-api (FastAPI, single process)
     curl/CI ───────┘          │
-                              │ SQLAlchemy 2 (asyncpg)
+                              │ SQLAlchemy 2 (Psycopg 3)
                         Postgres  ── SecretStore (AES-GCM columns,
                               ▲        operator-supplied key)
                               │
@@ -117,7 +117,9 @@ non-goals and provisioning.md, Diagnosis floor.
   `__aexit__`, `is_logged_on`, `logon`, `logoff`). M0 records each one in a
   pinned manifest with the upstream issue that will retire it, and a CI test
   forbids importing any hmc-mcp symbol whose body calls `asyncio.run()`.
-  hmc-mcp is unpublished and untagged, so the dependency is pinned by git tag.
+  hmc-mcp is unpublished and untagged. Pin it by git tag when one exists; until then,
+  ADR 0027 permits a full-SHA pin protected by the facade-signature test, expiring when
+  the upstream `v0.1.0` git tag is created.
 
   Each manifest entry has an owning upstream issue, and the entry is deleted
   when the issue closes:
@@ -130,7 +132,7 @@ non-goals and provisioning.md, Diagnosis floor.
   | `set_lpar_description` / re-stamp | hmc-mcp#376 | M3 |
   | Optical media (mount/unmount/list) | hmc-mcp#362, #363 | M4 |
   | Bulk ownership read | hmc-mcp#375 | M1 |
-  | Tagged release to pin against | hmc-mcp#382 | M0 CI |
+  | Replace the temporary SHA pin with `v0.1.0` | hmc-mcp#382 | Post-tag re-pin |
 
   Long-running HMC jobs are polled by Bunson against a job identifier
   persisted on `provisioning_job`, never by holding an open client for the
