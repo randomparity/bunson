@@ -62,7 +62,6 @@ written against it.
 - New ADRs: the zone executor and its protocol; a step-oriented provider contract (do,
   verify, undo, resumable); capacity claims; failure classes; state and enum policy;
   schema conventions.
-- Rewrite issues #7 and #8 and re-scope epic #2.
 - Exit: no design document or open issue names `hmc_mcp`, the HMC `InstallLPAR` job, or
   NIM as a first-release path.
 
@@ -76,6 +75,8 @@ Static token authentication, no scheduler, no policy engine.
 - Provisioning as persisted steps: create and stamp the LPAR, assign a static address,
   build and publish launcher media, upload and mount it, boot, observe the boot-started
   reference code, reach the system over SSH, decommission.
+- `hmcpctl` pinned to a tag, with the consumed-operations manifest, signature check and
+  import guard (#7).
 - One `hmcpctl` client per flow and a per-backend bound on concurrent sessions.
 - Depends on iso-chain-loader #97 (unattended RHEL harness) and #80 (reinstall onto an
   existing disk), and on an `hmcpctl` tag carrying the operations used.
@@ -102,7 +103,6 @@ The rest of the original M0. It needs no hardware, so it runs alongside mileston
 Freeze the contracts using what milestone 2 learned, and stress them without hardware.
 
 - The `BackendProvider` step contract, `FakeProvider`, and the contract suite (#8).
-- The `hmcpctl` pin, import manifest and signature check (#7).
 - Command queue: zone-keyed claims, leases, attempt counts, a persisted quiescent time,
   serialization per system and per backend, and a failure class on every result.
 - A capacity claim ledger, so in-flight jobs hold CEC capacity and addresses.
