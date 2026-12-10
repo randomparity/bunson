@@ -249,12 +249,21 @@ def test_gate_consumer_invokes_only_shared_recipe(consumer: str) -> None:
 def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
     workflow = read_required(".github/workflows/verify.yml")
     readme = read_required("README.md")
-    for version in ("1.7.12", "1.29.0"):
-        assert version in workflow
+    for tool, repo, tag in (
+        ("just", "casey/just", "1.57.0"),
+        ("actionlint", "rhysd/actionlint", "v1.7.12"),
+        ("zizmor", "zizmorcore/zizmor", "v1.29.0"),
+    ):
+        version = tag.removeprefix("v")
         assert version in readme
-    assert "go install" in workflow
-    assert 'echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"' in workflow
-    assert "cargo install" in workflow
+        release = f"https://github.com/{repo}/releases/download/{tag}/"
+        assert re.search(
+            rf"^ +install_release {tool} \\\n"
+            rf" +{re.escape(release)}\S+ \\\n"
+            r" +[0-9a-f]{64}$",
+            workflow,
+            re.MULTILINE,
+        ), f"CI must install the pinned {tool} release with a SHA-256 digest"
     assert 'python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]' in workflow
     assert "uv sync --frozen" in readme
     assert "just verify" in readme
