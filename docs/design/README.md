@@ -20,7 +20,7 @@ not just hands out statically existing machines.
 | [networking.md](networking.md) | Zones, addressing modes, IPAM providers, DNS, boot networks, coexistence |
 | [security.md](security.md) | Trust boundaries, secrets at rest, runner isolation, artifact integrity |
 | [operations.md](operations.md) | Deployment, dependency management, data lifecycle, recovery, observability |
-| [milestones.md](milestones.md) | M0 → MVP milestone plan |
+| [milestones.md](milestones.md) | Milestone plan to the first release |
 | [../adr/](../adr/) | Architecture Decision Records — every decision settled after D9, with its rationale and rejected alternatives |
 
 ## One-paragraph architecture

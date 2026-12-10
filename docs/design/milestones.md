@@ -1,186 +1,180 @@
-# Milestones to MVP
+# Milestones to first release
+
+This plan replaces the M-1 to M7 plan of 2026-08-22. The GitHub milestones of the same
+names are the working record; this document explains the order.
 
 Each milestone ends in a demo-able state and lands on `main` with green CI.
-Milestone boundaries are also where the settled decisions (D1–D9 and the ADR record
-set) get exercised end-to-end.
 
-**Schedule.** The original plan was 16 weeks and predated the substrate decisions in
-`docs/adr/` — zones, addressing, secrets, runner isolation, the API contract, data
-lifecycle. With those included the plan is **21 weeks with the cuts listed at the
-bottom, or 26 weeks without them**. Both numbers are here on purpose: the trade should
-be visible now rather than rediscovered in week 14.
+## Why the plan was redrawn (2026-12-10)
 
-## M-1 — Design change set (~1 week, no code)
+A review of the design against its dependencies found four things the earlier plan did
+not account for.
 
-The five documentation pull requests that record these decisions. Listed as a
-milestone because it is the item most likely to be skipped and the most expensive to
-skip: two of the fixes correct instructions that cannot work as written, and
-implementing them as originally written would produce code that has to be torn out.
+- **The HMC library changed underneath the design.** It is now `hmcpctl`. Its stable
+  surface is six connection names, its ownership stamp grammar is `[hmcpctl owner:…]`,
+  and most of the gaps the design planned to work around are closed upstream. ADRs 0001,
+  0002 and 0003 describe a library that no longer exists.
+- **The NIM install path cannot work as designed.** The HMC install job it was built on
+  does not exist. The ppc64le install path is now a per-target launcher ISO built by
+  iso-chain-loader, which covers Linux only.
+- **Some zones are not reachable from the control plane.** A zone-local executor is a
+  requirement, not a later option.
+- **Risk was back-loaded.** The first real install was scheduled for weeks 8 to 13, after
+  the provider contract had been frozen against a simulator.
 
-## M0 — Skeleton, identity & substrate (weeks 1–3)
+Other design documents and ADRs still use the old M0 to M7 names and still describe the
+old library and the NIM path. Milestone 1 corrects them. Until it lands, this table maps
+the names:
 
-- Repo scaffold: FastAPI app, SQLAlchemy 2 + Alembic, Postgres, config
-  (pydantic-settings), container build.
-- Guardrails mirroring hmc-mcp's: a `justfile` whose `just verify` runs lint, type
-  check, secret scan, workflow audit and tests, invoked identically by CI and by
-  pre-commit hooks. The records gate is already installed.
-- OIDC authn (code+PKCE, client-credentials, device flow), JIT user/group
-  provisioning, local break-glass admin.
-- Core schema: User/Group, AuditLog, Site, Zone, Backend, Secret,
-  CredentialVerifier.
-- API substrate that is expensive to retrofit: `/api/v1` prefix, UUIDv7 ids,
-  `Idempotency-Key` middleware (ADRs 0019–0021).
-- `SecretStore` with encrypted columns (ADR 0014).
-- hmc-mcp pinned by tag (needs hmc-mcp#382), the unsupported-surface manifest, and
-  the CI test that fails on any import of a symbol whose body calls `asyncio.run()`
-  (ADR 0001).
-- `FakeProvider` skeleton and the provider contract-suite harness (ADR 0006).
-- REST: `/whoami`, `/auth/token`, `/users`, `/groups`, `/zones`.
-- Exit: an agent (client-credentials) and a human (device flow) both authenticate and
-  appear as principals with audit entries; the import guard demonstrably fails on a
-  deliberately added bad import.
+| Old milestone | Now |
+|---|---|
+| M-1 Design change set | done |
+| M0 Skeleton, identity and substrate | done in part; the rest is milestones 3 and 4 |
+| M1 Inventory | 5 |
+| M2 Reservations and power | 6 |
+| M3 Dynamic provisioning, NIM path | 2 (tracer) and 7; NIM dropped |
+| M4 Install method B, NetBox, PCIe/SR-IOV | ISO path folded into 7; the rest is Later |
+| M5 Jobs, tmt, runners | Later |
+| M6 x86 IPMI + PXE | Later |
+| M7 Hardening and MVP cut | 8 |
 
-## M1 — Inventory: zones, manual & HMC reconciliation (weeks 3–6)
+## First-release scope
 
-- Inventory schema: Cec, PciAdapter, SriovPort, LogicalSystem, StoragePool, Disk,
-  InventoryEvent, provenance rules (D6).
-- **HmcProvider.reconcile** over `hmc_mcp.api`: CECs, LPARs, CPU/MEM capacity, SR-IOV
-  adapters/ports, VIOS storage.
-- Ownership detection: stamp-or-UUID-correlation, re-stamp on interrupted stamp, bulk
-  per-CEC description reads (ADR 0002). Which transport serves the description is
-  `HmcProvider`'s choice and is settled by this milestone's own first run against a
-  real HMC; hmc-mcp#374 tracks the library's internal disagreement about it, and
-  #375 an upstream bulk read Bunson does not wait for.
-- HMC session strategy: one session per reconciler pass, per-backend semaphore,
-  `verify_ssl=True`, explicit config construction (ADR 0004).
-- x86 static registration endpoint + IPMI reachability heartbeat.
-- REST: `/systems` (read + manual-field patch), `/backends`, admin sync trigger;
-  reconciler on interval.
-- Exit: real HMC lab visible in `/systems` with capacity and SR-IOV data; manual x86
-  boxes listed; drift events recorded; an LPAR whose stamp write was interrupted is
-  recovered rather than orphaned.
+ppc64le Linux only: HMC inventory, reservations, and dynamic LPAR provisioning from a
+request to an SSH-reachable system, through REST and the CLI, across isolated zones.
 
-## M2 — Reservations & power (weeks 6–8)
+Out of the first release, each a later milestone: jobs and tmt, x86 provisioning, NetBox,
+SR-IOV and dedicated PCIe, the MCP server, AIX, and the guest agent with credential-clean
+handover.
 
-- AccessPolicy/Rule, SystemPool, loans, Reservation; effective-policy engine including
-  the zone gate (ADR 0010).
-- Command queue + executor; HmcProvider.power; ipmitool power for x86. IPMI
-  credentials become the first real `SecretStore` consumer.
-- Bunson-side ownership check before every unguarded HMC mutation, `power_lpar`
-  included (architecture.md).
-- Release actions (power_off/leave_on), watchdog reservation expiry.
-- CLI: `bunson system list/reserve/release/power`, `--json` mode.
-- Exit: reserve an existing LPAR and an x86 machine via CLI as an agent principal;
-  power cycle both; audit trail complete; a principal without zone permission is
-  refused despite holding a pool grant.
+## 1 — Design refresh (docs only)
 
-## M3 — Dynamic provisioning: NIM path (weeks 8–13) — *the critical deliverable*
+Bring the design set in line with the dependencies as they are, before more code is
+written against it.
 
-- Upstream prerequisites: async install and job polling (hmc-mcp#366, #364), async
-  DLPAR (#365), and a supported re-stamp operation (#376).
-- SystemSpec validation with `schema_version` and the up-converter (ADR 0025);
-  Request model; Image registry (NIM variant).
-- `IpamProvider` seam with **`pool` mode only**; `AddressAllocation` leasing, and the
-  **`gc` worker** carrying the address orphan sweep (ADRs 0007–0008). The worker
-  arrives here rather than in M7 because the sweep it performs is what stops a
-  crashed provisioning job from leaking an address; retention classes are added to
-  it in M7.
-- Scheduler: candidate computation including zone and address predicates, placement,
-  reverse-match ([scheduling.md](scheduling.md)); per-principal quotas; blocker
-  reports.
-- Addressing-mode × install-method matrix (ADR 0009).
-- `NimProvider`: preflight, client definition, resource allocation, deallocation
-  (ADR 0011).
-- Provisioner state machine: create LPAR → address → networking → storage → install
-  via the async job composition → RMC/SSH verify → `ready`; deprovision pipeline;
-  per-request lifecycle policy (D3) with persistent-LPAR return-to-pool (mandatory
-  reprovision on re-match — credential-clean handover lands in M4 with the agent).
-- Verification predicates on every step, and the verify-before-re-drive sweep
-  (ADR 0024).
-- MCP server v1 (inventory/reserve/request tools) + coverage test harness.
-- Exit: `bunson request create` for a spec'd LPAR → system created on the CEC,
-  NIM-installed, SSH-reachable, released → deleted (ephemeral) or pooled (persistent).
-  A killed worker mid-provision resumes without creating a second LPAR.
+- Supersede ADR 0001: consume `hmcpctl.operations.*` primitives pinned to a tag, guarded
+  by a per-symbol signature check.
+- Supersede ADR 0002: the `[hmcpctl owner:bunson …]` stamp, `caller_token` for the job
+  id, required stamping, and the REST bulk ownership read.
+- Supersede ADR 0003: console capture and reference-code polling exist upstream.
+- Supersede ADR 0011 and amend ADR 0009: iso-chain-loader is the only ppc64le install
+  method in the first release; the install-method seam stays shaped for AIX.
+- New ADRs: the zone executor and its protocol; a step-oriented provider contract (do,
+  verify, undo, resumable); capacity claims; failure classes; state and enum policy;
+  schema conventions.
+- Exit: no design document or open issue names `hmc_mcp`, the HMC `InstallLPAR` job, or
+  NIM as a first-release path.
 
-Five weeks rather than three: this milestone absorbs most of the new substrate because
-most of it is load-bearing for provisioning.
+## 2 — Tracer bullet on real hardware
 
-## M4 — Install method B, NetBox, PCIe/SR-IOV (weeks 13–16)
+One thin path through every risky seam against a real HMC, before any contract is frozen.
+Static token authentication, no scheduler, no policy engine.
 
-- NetBox `IpamProvider` against the M3 seam, including the cached-availability rule.
-- Persistent-pool handover reuse: agent-credential rotation, handover-token exchange,
-  watchdog idle-window revocation (scheduling.md).
-- ISO + cloud-init pipeline: upload_iso with digest verification (ADR 0016), seed
-  generation, bunson-agent v1 (enroll, install-complete callback, protocol version —
-  ADR 0018), boot-order management.
-- Spec coverage for SR-IOV logical ports, dedicated PCIe slots, NPIV vFC adapters;
-  multi-NIC placement. **Depends on hmc-mcp#217**, live-hardware proof of PCIe
-  assignment, which has mocked coverage only today.
-- Failure handling per provisioning.md (deadlines, undo, debug windows).
-- Exit: same request flow over ISO install; SR-IOV-port-bearing LPARs created and
-  released cleanly.
+- A zone executor that claims work from the control plane over outbound HTTP and runs
+  provider steps in its zone.
+- Provisioning as persisted steps: create and stamp the LPAR, assign a static address,
+  build and publish launcher media, upload and mount it, boot, observe the boot-started
+  reference code, reach the system over SSH, decommission.
+- `hmcpctl` pinned to a tag, with the consumed-operations manifest, signature check and
+  import guard (#7).
+- One `hmcpctl` client per flow and a per-backend bound on concurrent sessions.
+- Depends on iso-chain-loader #97 (unattended RHEL harness) and #80 (reinstall onto an
+  existing disk), and on an `hmcpctl` tag carrying the operations used.
+- Exit: ten consecutive create, install, SSH-ready, delete cycles on a real CEC. A
+  `kill -9` during each step resumes without a second LPAR, a leaked address or a leaked
+  ISO. An HMC outage mid-job fails the job without marking the system broken. Step
+  timings and surprises are recorded as ADR amendments.
 
-## M5 — Jobs, tmt harness, results, runners (weeks 16–18)
+## 3 — Identity and API substrate
 
-- Job/RecipeSet/Recipe, tmt plan pointers, `RunnerHost`/`RunnerLease`, slot leasing and
-  the `queued-for-runner` state (ADRs 0012–0013), roles/multihost.
-- Watchdog recipe deadlines, Result tree, log streaming and serving by opaque
-  `log_id` (ADR 0022).
-- REST + CLI + MCP for job submit/watch/results; JUnit-style export.
-- Exit: a two-host RecipeSet (client+server roles) runs tmt plans from git against
-  provisioned systems; results queryable via API/CLI/MCP; a test asserts the runner
-  container has no route to HMC, IPMI or Postgres.
+The rest of the original M0. It needs no hardware, so it runs alongside milestone 2.
 
-## M6 — x86 IPMI + PXE provisioning (weeks 18–20)
+- `SecretStore` and install-time seeding (#9).
+- `/api/v1`, UUIDv7 identifiers, `Idempotency-Key`, correlation ids (#10).
+- OIDC authentication, JIT provisioning, the break-glass admin (#11).
+- Identity and zone read surfaces (#12).
+- Executor enrolment and credentials, and where backend credentials live for an isolated
+  zone.
+- Exit: an agent and a human both authenticate and appear as principals with audit
+  entries. An executor enrols, authenticates, and is refused after revocation.
 
-- X86Provider: TFTP root management, grub/pxelinux config keyed per known MAC,
-  kickstart/preseed/autoinstall rendering, ipmitool boot/power, agent callback.
-- `external-dhcp` addressing mode — this is where it is actually needed — and the
-  shared-segment coexistence guard (ADR 0017).
-- Image registry PXE variant with digest verification; x86 Request flow through the
-  same scheduler.
-- Exit: x86 request provisions a bare-metal box end-to-end through the identical API
-  surface used for LPARs (backend modularity proven, D7).
+## 4 — Provider contract, queue and schema hardening
 
-## M7 — Hardening & MVP cut (weeks 20–21)
+Freeze the contracts using what milestone 2 learned, and stress them without hardware.
 
-- Retention classes added to the M3 `gc` worker (ADR 0023); crash-recovery sweeps;
-  retry/backoff
-  tuning; quota enforcement tests; agent-parity matrix (human vs agent outcome
-  equality); structured logging, correlation ids, the metric set and the blocker
-  endpoint (ADR 0026); deployment docs; scheduler query performance pass.
-- Exit criteria = MVP definition:
-  1. Inventory of CECs/LPARs/x86 auto-synced, provenance-clean, across zones.
-  2. Reserve/loan/policy workflows via REST+CLI+MCP, agents = humans.
-  3. Dynamic ppc64le provisioning (NIM + ISO) incl. SR-IOV/PCIe specs.
-  4. Dynamic x86 provisioning (IPMI+PXE).
-  5. Jobs with tmt + results, on isolated runner hosts.
-  6. One-command deploy; recovery from worker crash mid-provision; **restore from
-     backup with an in-flight provisioning job present, without duplicate creation or
-     wrongful deletion**.
+- The `BackendProvider` step contract, `FakeProvider`, and the contract suite (#8).
+- Command queue: zone-keyed claims, leases, attempt counts, a persisted quiescent time,
+  serialization per system and per backend, and a failure class on every result.
+- A capacity claim ledger, so in-flight jobs hold CEC capacity and addresses.
+- Schema conventions: named constraints, text with CHECK constraints instead of database
+  enums, status-history tables, and the audit row shape.
+- Exit: the contract suite passes for `FakeProvider` under injected capacity races, stuck
+  installs, foreign mutation, backend outage and executor crash. Two executors contending
+  for one zone never run a command twice. Concurrent placements cannot over-commit a
+  simulated CEC.
 
-## Cuts taken to hold 21 weeks
+## 5 — Inventory and reconciliation
 
-In the order they would be reversed if time allowed:
+- Inventory schema: CEC, LogicalSystem, adapters, storage pools, InventoryEvent,
+  provenance rules (D6).
+- `HmcProvider.reconcile` running in the zone executor; ownership classification by stamp
+  or job correlation.
+- REST: `/systems`, `/backends`, an admin sync trigger.
+- Exit: a real HMC lab in an isolated zone is visible in `/systems` with capacity data.
+  Drift events are recorded. An LPAR with an interrupted stamp is recovered. A
+  foreign-owned LPAR is tracked and never mutated.
 
-1. **`on-system` tmt mode** → post-MVP. Removes a trust-boundary variant; runner mode
-   is the default anyway.
-2. **OpenTelemetry tracing** → post-MVP. Structured logs, correlation ids, metrics and
-   the blocker endpoint answer the support question; tracing is the optimisation.
-3. **Object-storage log backend** → post-MVP, made a non-event by ADR 0022.
-4. **Console capture** → not a cut so much as an acknowledgement; there is nothing
-   upstream to build on (ADR 0003).
+## 6 — Reservations, policy and power
 
-**NetBox mode is the designated relief valve.** If M4 comes under pressure, ship the
-seam and `pool` mode and add the NetBox provider after MVP — the seam is the
-irreversible decision, the provider is additive.
+- AccessPolicy, pools, loans, Reservation; the effective-policy engine with the zone gate
+  (ADR 0010).
+- Power through the command queue, with an ownership check and verification of effect.
+- Release actions and reservation expiry.
+- CLI: `bunson system list/reserve/release/power`, with `--json`.
+- Exit: reserve and power-cycle an existing LPAR through the CLI as an agent principal,
+  with a complete audit trail. A principal with a pool grant and no zone permission is
+  refused. A failed release action quarantines the system instead of returning it to the
+  pool.
 
-Dropping multi-host RecipeSets would save about a week and is the last resort; it
-weakens the tmt story materially and is not recommended.
+## 7 — Dynamic provisioning
 
-## Post-MVP (tracked, not scheduled)
+The critical deliverable, built on contracts proven in milestones 2 and 4.
 
-Web UI; preemption & priorities; cross-zone RecipeSet placement; console/vterm
-capture; NIM master resource management; SAN zoning; firmware orchestration;
-geo-distributed control plane; OTel tracing; object-storage logs; on-system tmt mode;
-additional backends (libvirt/KVM).
+- SystemSpec and Request; the image registry with the iso-chain method.
+- Scheduler: candidates, placement with capacity claims, blocker reports, quotas.
+- `pool`-mode IPAM with leased allocations (ADRs 0007 and 0008).
+- The provisioner and the deprovision pipeline; ephemeral and persistent lifecycles, with
+  reprovision on reuse.
+- The `gc` worker: orphaned addresses and published launcher ISOs.
+- Exit: `bunson request create` for a spec'd LPAR produces an SSH-reachable system, and
+  release deletes it or returns it to the pool. A killed executor or control plane
+  mid-provision resumes without creating a second LPAR. A request that cannot be
+  satisfied reports the failing predicate.
+
+## 8 — Hardening and first release
+
+- Crash-recovery and restore-from-backup drills with a provisioning job in flight.
+- Structured logs, the metric set, the blocker endpoint (ADR 0026).
+- Deployment documentation for the control plane and zone executors; test execution on
+  ppc64le (ADR 0027).
+- A scheduler benchmark at synthetic scale.
+- Exit, which is the first-release definition:
+  1. Inventory auto-synced across isolated zones.
+  2. Reserve, loan and policy workflows through REST and the CLI, with agents equal to
+     humans.
+  3. Dynamic ppc64le Linux provisioning through launcher media.
+  4. Restore from backup with a provisioning job in flight, without duplicate creation or
+     wrongful deletion.
+
+## Later (tracked, not scheduled)
+
+Each becomes its own milestone when picked up.
+
+- Jobs, the tmt harness, results and runner hosts (ADRs 0012, 0013 and 0022).
+- x86 IPMI and PXE provisioning (D7, ADR 0017).
+- The NetBox IPAM provider and `external-dhcp` mode.
+- SR-IOV logical ports, dedicated PCIe slots, NPIV.
+- The MCP server (D8).
+- An AIX install method.
+- The guest agent and credential-clean handover of pooled systems (ADR 0018).
+- Web UI, preemption, cross-zone RecipeSets, firmware orchestration.
