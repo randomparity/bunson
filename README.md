@@ -15,12 +15,17 @@ the legacy surface.
 
 ## Development setup
 
-Install Python 3.11 or 3.13, Git, Docker, [uv 0.12.1](https://docs.astral.sh/uv/),
-[just 1.57.0](https://just.systems/), actionlint 1.7.12, and zizmor 1.29.0. Actionlint and
-zizmor should be built from their native Go and Rust sources so the tools are available on
-every supported development architecture.
+Install Python (any version from 3.11 through 3.15), Git, Docker,
+[uv 0.12.1](https://docs.astral.sh/uv/), [just 1.57.0](https://just.systems/),
+actionlint 1.7.12, and zizmor 1.29.0. Build actionlint and zizmor from their native
+Go and Rust sources so the tools are available on every supported development
+architecture.
 
-From a fresh checkout, install the locked Python environment and verification hook:
+On Python 3.15, some locked dependencies build from source. Make sure a C compiler,
+Python development headers, and Rust with Cargo are available.
+
+From a fresh checkout, install the locked Python environment and verification hook.
+Replace `3.13` below with the Python minor version you installed.
 
 ```console
 uv sync --frozen --python 3.13

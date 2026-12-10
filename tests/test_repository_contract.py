@@ -26,7 +26,7 @@ PYTHON_PINS = {
     "sqlalchemy": "2.0.52",
     "alembic": "1.19.1",
     "pydantic-settings": "2.15.0",
-    "psycopg": "3.3.4",
+    "psycopg": "3.3.10",
     "pytest": "9.1.1",
     "pytest-asyncio": "1.4.0",
     "testcontainers": "4.15.0",
@@ -158,7 +158,7 @@ def test_python_package_contract() -> None:
         if name == "psycopg":
             continue
         assert dependencies[name] == f"{name}=={version}"
-    assert dependencies["psycopg"] == "psycopg[binary]==3.3.4"
+    assert dependencies["psycopg"] == f"psycopg[binary]=={PYTHON_PINS['psycopg']}"
     assert "asyncpg" not in dependencies
     assert "uvloop" not in dependencies
     assert config["dependency-groups"]["migration"] == ["alembic==1.19.1"]
@@ -255,7 +255,7 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
     assert "go install" in workflow
     assert 'echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"' in workflow
     assert "cargo install" in workflow
-    assert '["3.11", "3.13"]' in workflow
+    assert 'python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]' in workflow
     assert "uv sync --frozen" in readme
     assert "just verify" in readme
     assert "astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d" in workflow
