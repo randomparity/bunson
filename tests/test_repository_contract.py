@@ -2,8 +2,10 @@ import ast
 import importlib
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import textwrap
 import tomllib
 from typing import Any
 
@@ -246,15 +248,26 @@ def test_gate_consumer_invokes_only_shared_recipe(consumer: str) -> None:
     assert not any(command in without_recipe for command in forbidden)
 
 
-def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
+def test_native_verifier_versions_and_ci_matrix_are_explicit(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     workflow = read_required(".github/workflows/verify.yml")
     readme = read_required("README.md")
-    for version in ("1.7.12", "1.29.0"):
-        assert version in workflow
+    for tool, repo, tag in (
+        ("just", "casey/just", "1.57.0"),
+        ("actionlint", "rhysd/actionlint", "v1.7.12"),
+        ("zizmor", "zizmorcore/zizmor", "v1.29.0"),
+    ):
+        version = tag.removeprefix("v")
         assert version in readme
-    assert "go install" in workflow
-    assert 'echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"' in workflow
-    assert "cargo install" in workflow
+        release = f"https://github.com/{repo}/releases/download/{tag}/"
+        assert re.search(
+            rf"^ +install_release {tool} \\\n"
+            rf" +{re.escape(release)}\S+ \\\n"
+            r" +[0-9a-f]{64}$",
+            workflow,
+            re.MULTILINE,
+        ), f"CI must install the pinned {tool} release with a SHA-256 digest"
     assert 'python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]' in workflow
     assert "uv sync --frozen" in readme
     assert "just verify" in readme
@@ -283,6 +296,34 @@ def test_native_verifier_versions_and_ci_matrix_are_explicit() -> None:
         "image: docker.io/tonistiigi/binfmt@"
         "sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0"
     ) in workflow
+
+    installer = workflow.split("      - name: Install pinned tools\n", 1)[1]
+    installer = installer.split("\n      - name:", 1)[0]
+    assert "        shell: bash\n" in installer
+    script = textwrap.dedent(installer.split("        run: |\n", 1)[1])
+    download_stub = """\
+curl() {
+  while [[ "$1" != -o ]]; do shift; done
+  printf 'corrupt archive\\n' > "$2"
+}
+tar() { exit 99; }
+"""
+    bash = shutil.which("bash")
+    assert bash is not None, "workflow verification requires Bash"
+    path_file = tmp_path / "path"
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setenv("GITHUB_PATH", str(path_file))
+    monkeypatch.setenv("LC_ALL", "C")
+    result = subprocess.run(  # noqa: S603 - exercise the repository's own installer.
+        [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", download_stub + script],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "just.tar.gz: FAILED" in result.stdout
+    assert not path_file.exists()
 
 
 def test_ci_uses_postgres_service_database() -> None:

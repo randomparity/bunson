@@ -51,15 +51,32 @@ jobs:
           version: 0.12.1
           enable-cache: false
       - name: Install pinned tools
-        env:
-          JUST_VERSION: 1.57.0
-          ACTIONLINT_VERSION: 1.7.12
-          ZIZMOR_VERSION: 1.29.0
+        shell: bash
         run: |
-          cargo install --locked --version "$JUST_VERSION" just
-          go install "github.com/rhysd/actionlint/cmd/actionlint@v$ACTIONLINT_VERSION"
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          cargo install --locked --version "$ZIZMOR_VERSION" zizmor
+          tool_dir="$(mktemp -d "$RUNNER_TEMP/verify-tools.XXXXXX")"
+
+          install_release() {
+            local tool="$1" url="$2" digest="$3"
+            local archive="$tool_dir/$tool.tar.gz"
+            curl -fsSL --retry 3 --connect-timeout 10 --max-time 60 -o "$archive" "$url"
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum --check
+            tar -xzf "$archive" -C "$tool_dir" -- "$tool"
+            rm -- "$archive"
+            "$tool_dir/$tool" --version
+          }
+
+          # ubuntu-latest is an x86-64 runner.
+          install_release just \
+            https://github.com/casey/just/releases/download/1.57.0/just-1.57.0-x86_64-unknown-linux-musl.tar.gz \
+            45b548094283cb9739af8f13273b8cddeee869f5b4ef2bb631b1f311cb566155
+          install_release actionlint \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          install_release zizmor \
+            https://github.com/zizmorcore/zizmor/releases/download/v1.29.0/zizmor-x86_64-unknown-linux-gnu.tar.gz \
+            dd96df044a6e8538d5f423790f453bdd03d49e5b2bcc38214acc41a2f1297839
+
+          printf '%s\n' "$tool_dir" >> "$GITHUB_PATH"
       - name: Install locked environment
         run: uv sync --frozen --python "${{ matrix.python-version }}"
       - name: Verify repository
